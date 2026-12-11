@@ -1,0 +1,129 @@
+{
+  "name": "Plan",
+  "type": "object",
+  "title": "Plan",
+  "description": "How one Objective intends to reach its outcome, as data the Super Agent revises rather than prose it regenerates. One Plan per Objective. It exists as its own row for one reason: a plan that lives inside its objective is destroyed every time the manager changes its mind, and 'the Super Agent replanned, and here is why' is precisely the thing the founder must be able to see without opening a terminal. So `steps` is the current intent, `revision` counts how many times it changed, and `revisions` is an append-only record of what changed and why. `mission_ids` is what the plan actually produced — including the missions a retry replaced — which is how you tell a plan that ran from a plan that was merely written. Nothing here is a rollup of the ledger: a step becomes `verified` only because an independent Verdict said so, and the Verdict id is on the Objective's evidence. Write rules are false, as everywhere else: a Super Agent is a program holding a scoped machine credential and must never reach the store directly.",
+  "properties": {
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The one tenant this plan belongs to. Copied from the live Objective row by the handler, never from the caller."
+    },
+    "objective_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The outcome this plan serves. One plan per objective — a second one would be a second dispatcher for the same outcome."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised for RLS, exactly as Mission and Objective do it — the rule language has no join to Workspace."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the workspace's live members, so a teammate can read the plan without a join RLS cannot express."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when membership denormalisation is current."
+    },
+    "owner_super_agent": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "Which Super Agent revises this plan, e.g. super-agent://customer-operations. The same manager as the objective it serves."
+    },
+    "steps": {
+      "type": "array",
+      "description": "The ordered work, current as of `revision`. v1 runs it strictly in order with one mission in flight, because a manager that fans out before it can reliably close one step makes more work for the founder, not less.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "order": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "maxLength": 120 },
+          "goal": { "type": "string", "maxLength": 4000 },
+          "department_id": { "type": "string" },
+          "done_when": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A verifier NAME from the done-when vocabulary. Never free-form command text — the funnel would refuse it anyway."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "delegated", "verified", "failed", "escalated", "abandoned"],
+            "description": "verified is reached ONLY on an independent Verdict or a runtime snapshot that reports verified. A mission that closed 'completed' with neither is UNVERIFIED and escalates."
+          },
+          "backlog_id": {
+            "type": "string",
+            "description": "The self-build backlog item this step came from, when it came from one — the same `id` `.stwin/build-backlog.yaml` uses, so the founder's document and this plan name the same work. Absent for a step the founder typed directly. There is no cloud copy of `.stwin/backlog-state.json` and there must not be: the item's status is READ BACK from this step's `status`, which only ever reaches `verified` on an independent Verdict, and a second stored PASS would be a second truth about whether it passed."
+          },
+          "depends_on": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Backlog item ids this step depended on, carried through from the document as provenance. It is NOT consulted at run time: the Engineering Super Agent writes the steps in topological order, and the manager reaches a step only after every earlier step is verified — so walking in order is strictly stronger than honouring this list. Storing it means the founder can see WHY step 4 waited, without a second dependency resolver inside the generic manager."
+          },
+          "mission_id": { "type": "string", "description": "The mission currently carrying this step. Null while pending — a step with no mission is a step that has not run." },
+          "agent_id": { "type": "string" },
+          "environment_id": { "type": "string" },
+          "attempts": { "type": "integer", "minimum": 0 },
+          "reassignments": { "type": "integer", "minimum": 0 },
+          "dedupe_key": {
+            "type": "string",
+            "description": "Deterministic per (objective, step, attempt). enqueueMachineMission is idempotent on it, so a tick that dies after creating a mission cannot create a second one."
+          },
+          "last_error": { "type": "string", "maxLength": 400 },
+          "answered_escalation_id": {
+            "type": "string",
+            "description": "The judgment Approval whose answer this step has already acted on. A tick runs every five minutes and re-reads the objective's answered escalations every time; without this marker one founder decision would be carried out again on every run, forever. It is recorded on the STEP rather than the objective because the escalation named a mission, and a mission belongs to a step."
+          }
+        },
+        "required": ["order", "goal", "status"]
+      }
+    },
+    "revision": {
+      "type": "integer",
+      "default": 0,
+      "description": "How many times the Super Agent changed this plan. Revision 0 is the plan as first written; every retry, reassignment and escalation that alters a step raises it."
+    },
+    "revisions": {
+      "type": "array",
+      "description": "Append-only: what changed, and why, in the manager's own vocabulary. Bounded — the tail is kept, because an unbounded audit trail inside a row is a row that eventually fails to write.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "revision": { "type": "integer" },
+          "at": { "type": "string", "format": "date-time" },
+          "reason": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "delegate / retry / reassign / verified / escalate / blocked — the same reason codes the judgment queue shows."
+          },
+          "detail": { "type": "string", "maxLength": 400 }
+        },
+        "required": ["revision", "reason"]
+      }
+    },
+    "mission_ids": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Every mission this plan actually created, in creation order, including the ones a retry replaced. `steps` says what is current; this says what happened."
+    },
+    "last_tick_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the Super Agent last acted on this plan."
+    }
+  },
+  "required": ["workspace_id", "objective_id", "owner_email"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.workspace_member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

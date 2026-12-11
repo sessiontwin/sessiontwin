@@ -1,0 +1,159 @@
+{
+  "$comment": [
+    "What the public tree may not carry, and the named exceptions. Read by tools/release/leak-scan.mjs and tools/release/public-tree.mjs.",
+    "patterns: every match is a hit unless an allowlist entry covers it. 'paths' (optional) limits a pattern to those repo-relative prefixes.",
+    "private_patterns: patterns whose text would itself be a leak. Only their ids live here; their values and the allowlist entries that serve them live in private_patterns.file, resolved beside leak-scan.mjs, which is on the drop list. Without that file those ids are NOT_MEASURED and no scan is CLEAN.",
+    "drop: removed from the git-archive tree before the scan. A drop entry that matches nothing fails the build: a stale entry is a check that ceased to exist.",
+    "pending_drop: proposed by the open-source plan, waiting on a founder decision. NOT applied. Move an entry into 'drop' only when the decision is made. Empty since W2.4 applied the plan's D6 and D7 defaults; each drop entry carries its 'decision' so the founder can reverse it by moving the entry back here.",
+    "rewrite: changes public-tree.mjs makes to its TREE COPY only, never to this repository: one file, a pattern by id (so a private pattern's text stays in the private file), the replacement, and 'expect', the number of matches that file holds. Any other count fails the build.",
+    "allowlist: a hit is allowed only when it lies wholly inside an occurrence of one of 'text' on a line of exactly 'path'. The same string in any other file is still a hit.",
+    "This file ships in the public tree, so it must not match any pattern, public or private: the scan reads it like every other file."
+  ],
+  "version": 2,
+  "patterns": [
+    {
+      "id": "macos-home-path",
+      "regex": "/[U]sers/",
+      "flags": "",
+      "why": "An absolute macOS home path. A placeholder home path is a hit too until it is allowlisted with a reason. (The character class keeps this manifest from matching its own pattern.)"
+    },
+    {
+      "id": "out-of-repo-docs",
+      "regex": "\\.\\./docs",
+      "flags": "",
+      "why": "A relative link out of the repository into the private workspace's docs/. Dead in a public clone."
+    },
+    {
+      "id": "closed-license",
+      "regex": "propr[i]etary",
+      "flags": "i",
+      "why": "LICENSE is Apache-2.0 (D1, applied in W2.2). This pattern keeps it that way: a closed-license word anywhere in the public tree would contradict LICENSE, so this count must stay 0. (The character class keeps this manifest from matching its own pattern.)"
+    },
+    {
+      "id": "evidence-absolute-path",
+      "regex": "/(?:private/)?(?:Users|home|tmp|var|root)/[^/\\s\"',)]+",
+      "flags": "",
+      "paths": [
+        "observed/"
+      ],
+      "why": "An absolute machine path inside a recorded evidence chain. The chain is hashed, so it cannot be redacted in place: the record is kept whole or dropped (D6)."
+    }
+  ],
+  "private_patterns": {
+    "file": "private-patterns.json",
+    "ids": [
+      "operator-username",
+      "private-product-name",
+      "sibling-product-env"
+    ],
+    "why": "The operator's username, the closed product's name and the sibling operator tool's environment prefix. Shipping the pattern would ship the string."
+  },
+  "drop": [
+    {
+      "path": "tools/release/private-patterns.json",
+      "reason": "The values of the private patterns and the allowlist entries that serve them. Shipping it would publish the strings the scan hunts for."
+    },
+    {
+      "path": "test/release-leak-scan.test.js",
+      "reason": "The release tooling's own test. It plants the strings the private patterns hunt for and asserts their hits, so it needs tools/release/private-patterns.json, which is dropped."
+    },
+    {
+      "path": "observed/cursor.events.jsonl",
+      "decision": "D6",
+      "reason": "Plan default D6 (applied in W2.4): drop the Cursor record. Its hashed chain carries the operator username and cannot be redacted in place, so Cursor honestly reads as unproven in the public tree. Re-observed under a neutral account in W2.10."
+    },
+    {
+      "path": "observed/cursor.json",
+      "decision": "D6",
+      "reason": "The note that travels with the Cursor record above. Without it provenBy reads Cursor as unproven, which is the intended public state."
+    },
+    {
+      "path": "HANDOFF.md",
+      "decision": "D7",
+      "reason": "Plan default D7 (applied in W2.4): internal working docs stay in the private repository and do not ship. Not deleted from the private repo. Tests that read it skip in the public tree with a NOT_MEASURED reason that names this file."
+    },
+    {
+      "path": "NEXT.md",
+      "decision": "D7",
+      "reason": "Plan default D7 (applied in W2.4): internal working docs stay in the private repository and do not ship. Not deleted from the private repo. Tests that read it skip in the public tree with a NOT_MEASURED reason that names this file."
+    },
+    {
+      "path": "STATE.md",
+      "decision": "D7",
+      "reason": "Plan default D7 (applied in W2.4): internal working docs stay in the private repository and do not ship. Not deleted from the private repo. Tests that read it skip in the public tree with a NOT_MEASURED reason that names this file."
+    },
+    {
+      "path": "PROMPT.md",
+      "decision": "D7",
+      "reason": "Plan default D7 (applied in W2.4): internal working docs stay in the private repository and do not ship. Not deleted from the private repo. Tests that read it skip in the public tree with a NOT_MEASURED reason that names this file."
+    },
+    {
+      "path": "STRATEGY.md",
+      "decision": "D7",
+      "reason": "Plan default D7 (applied in W2.4): internal working docs stay in the private repository and do not ship. Not deleted from the private repo. Tests that read it skip in the public tree with a NOT_MEASURED reason that names this file."
+    },
+    {
+      "path": "FINDINGS.md",
+      "decision": "D7",
+      "reason": "Plan default D7 (applied in W2.4): dropped because it is not leak-clean (an absolute home path with the operator username in a quoted error). Not deleted from the private repo. REJECTED.md scanned leak-clean and ships."
+    },
+    {
+      "path": ".claude/settings.json",
+      "decision": "W2.5",
+      "reason": "The repository's own Claude Code hook wiring, pointing at this checkout's .stwin/hooks/, which a fresh clone does not have. A public clone gets its wiring from `stwin hooks install`. Dropped from the public tree only; the private file is not edited."
+    },
+    {
+      "path": ".cursor/hooks.json",
+      "decision": "W2.5",
+      "reason": "As .claude/settings.json, for Cursor."
+    }
+  ],
+  "pending_drop": [],
+  "rewrite": [
+    {
+      "path": "hooks/lib.mjs",
+      "pattern": "macos-home-path",
+      "to": "/",
+      "expect": 7,
+      "reason": "Comments quote shell commands as typed on the operator's Mac, with a macOS home-directory prefix before the checkout. The tree copy keeps the shape with that prefix reduced to /; the code reads no such path."
+    },
+    {
+      "path": "hooks/lib.mjs",
+      "pattern": "private-product-name",
+      "to": "app",
+      "expect": 14,
+      "reason": "Comments name the closed product's checkout the hook was measured against, twelve times as one word and twice as the operator's spaced folder name. In the tree copy both read as a generic application checkout; no code path uses the name."
+    },
+    {
+      "path": "test/ready-check.sh",
+      "pattern": "private-product-name",
+      "to": "app",
+      "expect": 1,
+      "reason": "A comment names the operator's folder, the product name spelled with a space, to explain why the path holds a space. The tree copy keeps the explanation with a generic folder name; the script reads no such path."
+    },
+    {
+      "path": "test/attack/a-cd-is-not-a-capability.test.js",
+      "pattern": "private-product-name",
+      "to": "app",
+      "expect": 1,
+      "reason": "A comment quotes a measured command through the operator's folder, the product name spelled with a space. The tree copy keeps the command's shape with a generic folder name; no assertion reads the comment."
+    },
+    {
+      "path": ".stwin/selfcheck-baseline.json",
+      "pattern": "private-product-name",
+      "to": "app",
+      "expect": 1,
+      "reason": "One free-text 'by' field names a file in the closed product's repository. The private baseline is never edited; the tree copy names a generic application repository, and no field is keyed on that text."
+    }
+  ],
+  "allowlist": [
+    {
+      "path": "observed/claude-code.events.jsonl",
+      "text": [
+        "/private/tmp/st-live-proof"
+      ],
+      "decision": "D6 (default applied in W2.4: the Claude Code record is kept, the Cursor record is dropped)",
+      "reason": "The mission directory of the live Claude Code run, inside its hashed chain. A temp path, not personal. Remove this entry if D6 drops the record."
+    }
+  ]
+}

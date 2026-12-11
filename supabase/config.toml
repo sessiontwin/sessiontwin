@@ -1,0 +1,108 @@
+# A string used to distinguish different Supabase projects on the same host. Defaults to the
+# working directory name when running `supabase init`.
+project_id = "sessiontwin"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[db.pooler]
+enabled = false
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+
+[inbucket]
+enabled = true
+port = 54324
+
+[storage]
+enabled = true
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+# The abandoned plane's host was removed from this list on 2026-08-30. An entry
+# here is not a mention — it is Supabase Auth agreeing to hand a session to
+# that host. The name is left out of this comment on purpose: a grep proving
+# the tie is gone must not match the sentence explaining that it went.
+# SCOPE, corrected 2026-08-30: this file configures the LOCAL stack. Nothing in
+# this repository pushes it — `deploy:supabase` deploys functions, the documented
+# documented push command sends migrations, and no command that would upload this
+# file appears anywhere in the tree. So the
+# allowlist that decides production logins is the HOSTED project's, held in the
+# Supabase dashboard, absent from this repository and graded by nothing here.
+# localhost is therefore correct below; the production origin does NOT belong in
+# a local config. The open question this file cannot answer: whether the hosted
+# project still trusts the abandoned plane. Only the dashboard can say.
+# EXCEPTION, 2026-10-28: the [functions.*] tables at the end of this file ARE
+# read by `supabase functions deploy` (verify_jwt). See the note there.
+# 8787 is the port `npm run dev` actually listens on (vite.config.js
+# `server.port`). 5173 is Vite's default and this repository has never used it,
+# so every local auth redirect a developer could produce was refused by the one
+# origin that was allowed. Both are listed rather than swapped: 5173 costs
+# nothing and someone running a bare `vite` still lands somewhere allowed.
+# `test/config-docs-the-local-auth-redirect-matches-the-dev-server.test.js`
+# reads the port out of vite.config.js and fails if the two drift apart again.
+additional_redirect_urls = ["http://localhost:5173", "http://localhost:8787"]
+jwt_expiry = 3600
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+enable_confirmations = false
+
+# Edge sources live under supabase/functions/. Per-function JWT: see the
+# [functions.*] tables at the end of this file.
+
+[analytics]
+enabled = false
+
+# THE GATEWAY JWT CHECK IS OFF FOR EVERY FUNCTION, AND IT IS SAID HERE.
+# This block is the exception to the SCOPE note under [auth]: it IS read by
+# `supabase functions deploy`, which takes verify_jwt from here when no
+# --no-verify-jwt flag is given. Until 2026-10-28 the setting lived only as that
+# flag in `npm run deploy:supabase`, so a bare `supabase functions deploy <name>`
+# (the obvious hotfix or rollback) deployed with the platform default, check ON:
+# Stripe sends no Supabase JWT, so stripe-webhook rejected every delivery, and a
+# machine token (`stwin_...`) is not a JWT, so every hosted worker got 401.
+# Each function is its own gate (resolveAuth, Stripe's signature, or health's
+# documented no-auth contract); test/the-webhook-is-deployed-with-the-flag-it-
+# needs.test.js asserts that. This list must equal the deploy:supabase list,
+# in both directions:
+# test/a-bare-functions-deploy-keeps-the-gateway-jwt-check-off.test.js.
+[functions.workspace]
+verify_jwt = false
+
+[functions.report]
+verify_jwt = false
+
+[functions.verify]
+verify_jwt = false
+
+[functions.answer]
+verify_jwt = false
+
+[functions.health]
+verify_jwt = false
+
+[functions.notify]
+verify_jwt = false
+
+[functions.billing]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false

@@ -1,0 +1,174 @@
+{
+  "_": "What `stwin selfcheck` finds today. A baseline is an ADMISSION, not an exemption: everything in `known` is a defect this repository has and has written down. test/selfcheck.test.js fails when this file and the repository disagree in EITHER direction — a new finding, or a recorded one that stopped reproducing. Both need a person; neither is allowed to happen quietly.",
+  "recorded": "2026-08-20",
+  "allow_orphan_exports": [
+    {
+      "name": "claimTokenExposedInRepo",
+      "why": "Test instrument, verified by grep on 2026-08-10: the only callers are test/attack/a-participant-isolation.test.js. It MEASURES whether a claim token leaked into the repo; it is not a guard that should run in production, and calling it there would prove nothing the attack suite does not already prove."
+    },
+    {
+      "name": "canReadSecretPath",
+      "why": "Test instrument. Only caller is test/attack/a-participant-isolation.test.js, where it asserts the honest case — that a same-UID participant CAN read the canary — so isolation is never claimed when it does not hold."
+    },
+    {
+      "name": "writeIsolationCanary",
+      "why": "Test instrument. Callers are a-participant-isolation.test.js and a-passing-sudo-preflight-is-not-a-foreign-uid.test.js. It plants the secret the isolation tests then try to reach."
+    },
+    {
+      "name": "participantIsolationThreatModel",
+      "why": "Test instrument. Only caller is a-passing-sudo-preflight-is-not-a-foreign-uid.test.js, which uses it to distinguish proven isolation from unproven. Launch-time ENFORCEMENT is separate and does run — a host with no stwin-agent user refuses to launch a participant, observed in product-check P3 on 2026-08-10."
+    },
+    {
+      "name": "secretDirMode",
+      "why": "Test instrument used by the isolation suite to assert directory permissions."
+    },
+    {
+      "name": "_resetGraphifyCache",
+      "why": "Test hook, and named as one — the leading underscore is the convention. Exists so a test can clear module state between cases."
+    }
+  ],
+  "known": [
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/budget.js fmt()",
+      "why": "fmt() — NOT YET TRIAGED. Money formatting with no shipping caller is worth a look: the founder reads cost figures the user does not watch being produced.",
+      "since": "2026-08-10"
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/decision-spec.js validate()",
+      "why": "validate() — NOT YET TRIAGED. A validator nothing calls is the exact shape CLAUDE.md opens with.",
+      "since": "2026-08-10"
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/decision-spec.js taxonomyFromDoc()",
+      "why": "taxonomyFromDoc() — NOT YET TRIAGED. It sits beside validate() in the same file, so the two are probably one answer: either the decision-spec document is read at runtime and both are wired through a path this check cannot see, or nothing reads it and the taxonomy is a document the runtime does not consult.",
+      "since": "2026-08-10"
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/effects.js mintCapability()",
+      "why": "mintCapability() — NOT YET TRIAGED, and the highest-priority entry in this list. Capability minting with no shipping caller would mean the capability seam is exercised only by its own tests, which is precisely the fencing-token defect CLAUDE.md names.",
+      "since": "2026-08-10"
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/fleet/worktree.js checkoutBranch()",
+      "why": "checkoutBranch() — NOT YET TRIAGED. Fleet work runs each stream in its own worktree on its own branch, so a branch-checkout helper that no shipping code calls suggests the fleet path either does not branch or branches somewhere else; confirm which before removing it.",
+      "since": "2026-08-10"
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/precedent.js rejected()",
+      "why": "rejected() — NOT YET TRIAGED. Precedent is shown to the founder, never applied automatically; a rejected-precedent path with no caller may mean rejections are invisible.",
+      "since": "2026-08-10"
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/review.js render()",
+      "why": "render() — NOT YET TRIAGED. Probably a display entry point; confirm before removing.",
+      "since": "2026-08-10"
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/participant-channel.js runViaChannel()",
+      "why": "The transport landed 2026-09-03 (commits 12c8f4e, 8824d1a): a real unix-socket server (serveParticipantChannel), a tokened auth check (authoriseRequest, timingSafeEqual), a channel root deliberately outside os.tmpdir() (channelRoot, 0711), and end-to-end proof on a live two-process test — an isolated participant that got EACCES on the operator's ledger key (exit 10) now completes the same effect through the channel (exit 0), independently verified three times (runtime-core-hand who built it, attack-writer who wrote 35 adversarial tests against it, merge-steward who re-measured with a plain grep on merge). What remains unwired is the one production call site: runViaChannel's only caller would be runStwin in stwin/hooks/lib.mjs:2903 (`return runViaChannel(args, env) ?? spawnSync(...)`), and hooks/lib.mjs is PROTECTED — founder-only. OPEN because the last wire is deliberately not this session's to make, not because the mechanism is unproven.",
+      "since": "2026-09-03"
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/participant.js founderAvailable()",
+      "why": "A real orphan, and worth keeping open rather than deleting. Its sibling `available()` — can the binary run — IS on the launch path (src/supervise.js:323). `founderAvailable()` asks a different question: may this adapter be ADVERTISED to a founder, keyed on the spawned command so a participants.json label cannot founder-advertise `codex` by declaring `governance: \"hooks\"`. Nothing in src/, bin/ or hooks/ calls it; its only callers are test/attack/an-ungoverned-vendor-is-not-advertised-as-proven.test.js. That is because the advertising decision is currently made on the PRODUCT side, by CURSOR_LIVE_PROVEN in app/base44/shared/machine-tools.js — a constant in another repository, which the attack suite here cannot reach. So the runtime holds the correct gate and the product does not call it. OPEN as a wiring gap, not dead code: deleting it would leave the vendor-advertising rule enforced by a boolean nobody tests against the adapter table.",
+      "since": "2026-08-20"
+    }
+  ],
+  "_key": "Findings are keyed by file + symbol, never by line: keying on a line number made the ratchet fire on every comment added above it, and a baseline that cries wolf is one people stop reading.",
+  "closed": [
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/adapters.js kinds()",
+      "why": "kinds() — NOT YET TRIAGED. Recorded so the ratchet starts. Someone must decide whether it is public API, a test instrument, or a mechanism that was built and never wired.",
+      "since": "2026-08-10",
+      "closed": "2026-10-29",
+      "by": "Wired: src/audit.js calls kinds() in production code (line 87, the set of known effect kinds; line 215, the report order), since 5298def (open-source W1.5, the zero-setup `stwin audit` command). test/selfcheck.test.js reported the recorded finding had stopped reproducing; closed on the founder's instruction of 2026-10-29."
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/participant-channel.js encodeRequest()",
+      "why": "The supervisor channel is a PROTOCOL with no wire yet, and it says so in the commit that introduced it (d48696b): \"This commit is the protocol only — pure, no socket, no fs, no spawn, imported by nothing but its own test.\" OPEN because the caller that ships is the transport, and the transport is not written.",
+      "since": "2026-08-20",
+      "closed": "2026-09-03",
+      "by": "The transport: serveParticipantChannel (src/participant-channel.js:520) decodes real requests over a unix socket using this function, wired into src/supervise.js:827 (opens the channel before every launch) and src/participant.js (delivers the address+token as env). Proven end to end on a real two-process test: a participant that got EACCES on the operator's ledger key without the channel (exit 10) completes the same effect through it (exit 0), independent ledger read-back confirms a real EffectProposed→EffectAuthorized chain. 35 adversarial tests added in test/attack/ (commit 8824d1a). Still open: runViaChannel() itself has no production caller yet — see that entry above."
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/participant-channel.js decodeRequest()",
+      "why": "The supervisor channel is a PROTOCOL with no wire yet, and it says so in the commit that introduced it (d48696b): \"This commit is the protocol only — pure, no socket, no fs, no spawn, imported by nothing but its own test.\" OPEN because the caller that ships is the transport, and the transport is not written.",
+      "since": "2026-08-20",
+      "closed": "2026-09-03",
+      "by": "Same transport as encodeRequest() above: serveParticipantChannel calls decodeRequest() on every inbound socket message, and authoriseRequest() (timingSafeEqual token check) runs before argvFor()'s argv is ever executed — proven by a mutation that deleted the authoriseRequest() call and turned a named attack test red. Still open: runViaChannel() itself has no production caller yet."
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/participant-channel.js encodeResponse()",
+      "why": "The supervisor channel is a PROTOCOL with no wire yet, and it says so in the commit that introduced it (d48696b): \"This commit is the protocol only — pure, no socket, no fs, no spawn, imported by nothing but its own test.\" OPEN because the caller that ships is the transport, and the transport is not written.",
+      "since": "2026-08-20",
+      "closed": "2026-09-03",
+      "by": "Same transport as encodeRequest() above: serveParticipantChannel encodes the runner's real result with this function before writing it back over the socket. Still open: runViaChannel() itself has no production caller yet."
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/participant-channel.js decodeResponse()",
+      "why": "The supervisor channel is a PROTOCOL with no wire yet, and it says so in the commit that introduced it (d48696b): \"This commit is the protocol only — pure, no socket, no fs, no spawn, imported by nothing but its own test.\" OPEN because the caller that ships is the transport, and the transport is not written.",
+      "since": "2026-08-20",
+      "closed": "2026-09-03",
+      "by": "Same transport as encodeRequest() above: askSupervisorSync (the participant-side client) calls decodeResponse() to read the socket's answer. Still open: runViaChannel() itself has no production caller yet."
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/participant-channel.js argvFor()",
+      "why": "The supervisor channel is a PROTOCOL with no wire yet, and it says so in the commit that introduced it (d48696b): \"This commit is the protocol only — pure, no socket, no fs, no spawn, imported by nothing but its own test.\" OPEN because the caller that ships is the transport, and the transport is not written.",
+      "since": "2026-08-20",
+      "closed": "2026-09-03",
+      "by": "Same transport as encodeRequest() above: serveParticipantChannel calls argvFor() to build the argv the supervisor actually runs on the participant's behalf — the participant contributes a verb, never an argv word. Still open: runViaChannel() itself has no production caller yet."
+    },
+    {
+      "check": "command-budget-is-a-named-constant",
+      "where": "src/init.js timeoutMs=120_000",
+      "closed": "2026-08-10",
+      "by": "a mission this runtime ran against itself — it wrote budgetOrDefault() in src/verify.js, routed both init probe sites through it, and wrote test/attack/a-probe-budget-is-not-smaller-than-the-command.test.js (14 tests). It then died at its wall budget without committing, so the verifier reported the work as missing; recovered by hand and kept as authored.",
+      "still_open": "src/command.js timeoutMs=120_000 — runCommand own default, untouched by that mission"
+    },
+    {
+      "check": "no-shell-on-the-effects-path",
+      "where": "src/capability.js:shell",
+      "closed": "2026-08-10",
+      "by": "exchange() executes argv through runCommand with provenance \"repository\". loadBrokers requires an allowlisted `for` (fail closed), refuses unknown provider fields, refuses a path-bearing argv[0], bounds ttl and output, and marks its output with a Symbol JSON cannot spell — so a hostile capability.json cannot declare itself locally authored. 13 mutations, all caught; 21 new attack tests.",
+      "still_open": "argv[0] is a bare name resolved on the runtime PATH. If that PATH ever contains a repository-writable directory, a bare name is still repository-controlled code. The mitigation is an operator-set program allowlist, deliberately not shipped off-by-default and unproved."
+    },
+    {
+      "check": "a-shipped-rule-can-fire",
+      "where": "src/init.js rule tainted-escalation",
+      "closed": "2026-08-10",
+      "by": "deriveTaint(state) derives taint from the FOLDED LEDGER, never from the proposal, and is applied AFTER the participant spec is spread. Two evidence sources: a contract outcome or invariant with non-local provenance (frozen into MissionCreated inside the hash chain), and an http.request effect past PROPOSED — which is what WebFetch/WebSearch map to, so it is the live injection channel for a Claude Code participant. A declared taint is ignored and recorded as taint.declaredByParticipant. deriveTaint(null) returns untrusted, not clean. 9 mutations, all caught; 15 new tests.",
+      "still_open": "Evidence source E1 has NO PRODUCER: nothing in stwin or morning sets STWIN_CONTRACT_PROVENANCE outside one test, so contract-provenance taint is wired and proven to fire but never fed. E2 (network read) is live today. Separately, taint covers the contract and the network but NOT attacker-authored bytes already on disk — a ticket export or a PR comment fetched by gh — which needs a provenance dimension on the effect vocabulary."
+    },
+    {
+      "check": "no-guard-without-a-production-caller",
+      "where": "src/fleet/worktree.js removeAllStreamWorktrees()",
+      "why": "removeAllStreamWorktrees() — NOT YET TRIAGED. Cleanup that never runs leaves worktrees on disk.",
+      "since": "2026-08-10",
+      "closed": "2026-08-21",
+      "by": "`stwin fleet prune` — the function's first production caller. The prediction recorded here was exact: cleanup that never ran left worktrees on disk, and on 2026-08-21 that was measured at 979 MB of stream checkouts across thirteen archived ledgers on an iCloud path, half of it node_modules. It is a command rather than an automatic step at the end of a run, because a stream worktree can hold work that was never merged: prune lists each worktree with its branch and uncommitted count, removes only the clean ones, keeps any git cannot read (an unreadable worktree is never assumed clean), and needs --force to touch one holding work on no branch. Branches always survive — a worktree is a checkout, not the commits."
+    },
+    {
+      "check": "command-budget-is-a-named-constant",
+      "where": "src/command.js timeoutMs=120_000",
+      "why": "runCommand's default timeout is the literal 120_000 — the same too-small budget that was fixed in src/verify.js on 2026-08-10 after it made this runtime unable to verify itself (suite 184s, budget 120s). OPEN. A self-build mission is working this item now; it must resolve here and at src/init.js:164 together, because fixing one leaves the other rejecting work the fixed one would accept.",
+      "since": "2026-08-10",
+      "closed": "2026-08-21",
+      "by": "There is one number now. `DEFAULT_COMMAND_TIMEOUT_MS` is declared in `src/command.js` — the module that actually applies it — and `src/verify.js` imports it rather than declaring its own, which is the only direction the dependency can run since verify already imports runCommand. `src/init.js` was already routing through `budgetOrDefault()` from the 2026-08-10 mission, so both sites named here now resolve to the same value, as this entry required. Every call site in src/ and bin/ passes an explicit budget today, so nothing changed behaviour; what closed is the trap for the next caller who omits one. Two tests in a-probe-budget-is-not-smaller-than-the-command.test.js pin it: the two constants must be equal, and a command naming no budget must receive the shared default. Mutation-proved by putting 120_000 back in each place separately — two failures, then one."
+    }
+  ]
+}

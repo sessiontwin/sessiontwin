@@ -1,0 +1,58 @@
+# Run this repository's checks somewhere that is not the author's machine, on
+# every pull request (the repository bot's included) and every push to main.
+#
+# The checks are the ones CONTRIBUTING.md names, and nothing is skipped:
+#   - the verified-done hook's tests, `node --test hooks/test/*.test.mjs`,
+#     which must exit 0 with `# fail 0`;
+#   - each checker's self-test, which must exit 0.
+# A directory argument is not a test run on node 22 (`node --test hooks/test/`
+# loads the directory as one module and fails), so the files are named by glob,
+# and an empty glob fails the step rather than passing it.
+#
+# This is the verifier for pull requests the repository bot opens: the bot
+# cannot run it, change it, or skip it (the root .github/workflows/claude.yml;
+# its guard is the root test/the-repository-bot-is-gated.test.js).
+#
+# NOT VERIFIED ON A RUNNER: no GitHub Actions run of this file has happened.
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -eo pipefail {0}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: hook tests and the bot guard
+        run: |
+          shopt -s nullglob
+          files=(hooks/test/*.test.mjs)
+          if [ ${#files[@]} -eq 0 ]; then echo "::error::no hooks/test/*.test.mjs: nothing would run"; exit 2; fi
+          node --test "${files[@]}"
+      - name: checker self-tests
+        run: |
+          python3 scripts/account-executive/aecheck.py selftest
+          python3 scripts/content-marketer/cm.py selftest
+          python3 scripts/customer-success-manager/cs_check.py --self-test
+          python3 scripts/legal-counsel/lc_check.py --self-test
+          python3 scripts/sales-engineer/api_inventory.py --self-test
+          python3 scripts/sales-engineer/se_check.py --self-test
+          python3 scripts/support-specialist/ss_check.py --self-test

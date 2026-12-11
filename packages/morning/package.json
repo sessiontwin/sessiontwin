@@ -1,0 +1,46 @@
+{
+  "name": "@sessiontwin/morning",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Verified agent runs on your repo. Your Claude subscription. We check the work.",
+  "type": "module",
+  "bin": {
+    "morning": "./bin/morning.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "demo/",
+    "web/",
+    "vendor/",
+    "employees/agents/",
+    "employees/scripts/",
+    "NOTICE",
+    "plane.json",
+    "!**/__pycache__",
+    "!**/*.pyc"
+  ],
+  "scripts": {
+    "test": "MORNING_HOME= MORNING_CREDENTIAL_STORE=file STWIN_ALLOW_SAME_UID_PARTICIPANT=1 node --test test/*.test.js",
+    "vendor:stwin": "node scripts/vendor-stwin.js",
+    "vendor:check": "node scripts/vendor-stwin.js --check",
+    "prepack": "node scripts/vendor-stwin.js --check",
+    "pack:release": "npm run vendor:stwin && npm install --no-audit --no-fund && npm pack"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "stwin": "file:vendor/stwin-0.1.0.tgz"
+  },
+  "bundleDependencies": [
+    "stwin"
+  ],
+  "keywords": [
+    "claude-code",
+    "cursor",
+    "ai-agents",
+    "verification"
+  ],
+  "license": "AGPL-3.0-only"
+}

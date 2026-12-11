@@ -1,0 +1,71 @@
+/* Locked look tokens — os-look-v4 + login door. One language. */
+@font-face {
+  font-family: "Bangers";
+  src: url("/brand/fonts/Bangers-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/brand/fonts/IBMPlexSans-var.ttf") format("truetype");
+  font-weight: 100 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Varela Round";
+  src: url("/brand/fonts/VarelaRound-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --ink: #0c0a08;
+  --paper: #f3eee3;
+  /* #8a8174 measured 3.32:1 on the paper (2026-09-17) — secondary text
+   * failed AA on /settings, /formation and setup. #6b645c is the same warm
+   * grey at 5.04:1 on #f3eee3 and 5.83:1 on white. */
+  --mute: #6b645c;
+  --line: #ddd4c6;
+  --brass: #c4a46a;
+  --sub: #5c564c;
+  --nav-idle: #6a6358;
+  --surface: #ffffff;
+  --portrait-bg: #1a1410;
+  --wait: #9a2f24;
+  --ink-hover: #1c1814;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+  --edge: 32px;
+  --gutter: 16px;
+  --display: "Bangers", Impact, sans-serif;
+  --sans: "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --ui: "Varela Round", sans-serif;
+  --glass-bg: rgba(255, 255, 255, .38);
+  --glass-border: rgba(255, 255, 255, .72);
+  --glass-blur: 24px;
+  --crop-face: center 14%;
+  --crop-desk: center 20%;
+  --crop-face-mobile: center 28%;
+  --rail-chat: 280px;
+  --rail-chat-min: 240px;
+  --rail-chat-max: 32vw;
+  --chat-mobile-h: 46svh;
+  --face-pct: 26%;
+  --face-pct-mobile: 34%;
+  --ok: #0f7a4c;
+  --ok-soft: #e6f5ee;
+  /* #a35c00 measured 4.44:1 on the paper (2026-09-18) — below the 4.5:1 text
+   * floor, and `.f4 .pill.wait` (formation-v4.css, live on /onboarding) paints
+   * it directly on `--paper` with no soft chip behind it. #9c5700 is the same
+   * amber at 4.81:1 on #f3eee3, 5.07:1 on --warn-soft and 5.56:1 on white. */
+  --warn: #9c5700;
+  --warn-soft: #fff3e0;
+  --danger: #b42318;
+  --danger-soft: #fceceb;
+  --faint: #6b645c;
+}

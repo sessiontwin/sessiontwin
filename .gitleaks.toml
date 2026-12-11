@@ -1,0 +1,56 @@
+# Secret-scan configuration for `bin/check-leaks.sh`.
+#
+# THE RULE FOR THIS FILE, WHICH IS THE WHOLE POINT OF IT
+#
+# Every entry below is an exemption, and an exemption is the mechanism by which
+# a scanner stops being a scanner. So: nothing is added here to make a red run
+# green. An entry is added only when somebody has established that the matched
+# string cannot be a credential, and the reason is written next to it in words
+# a reviewer can disagree with. "It was noisy" is not a reason. "It is a test
+# fixture" is not a reason either unless the fixture is named.
+#
+# Directory-wide exemptions are the dangerous shape — `test/` allowlisted once
+# means a real key in a test file is invisible forever — so paths here are
+# narrow and each one says why the whole directory is safe rather than just the
+# file that fired.
+#
+# TUNED AGAINST A RUN, 2026-08-30, AND IT GOT SMALLER
+#
+# gitleaks was installed and this gate ran for the first time: 167 findings.
+# 164 of them were in gitignored paths — build caches, Vite output, `.env.local`
+# and dead fleet worktrees — i.e. content that can never reach the repository.
+#
+# NONE OF THEM WAS ANSWERED HERE. The fix was to `bin/check-leaks.sh`, which
+# now scans what git tracks or would accept instead of whatever is on the disk.
+# That is a change of SURFACE, not an exemption: the noisy files are not
+# forgiven, they are simply not part of the question.
+#
+# The two path rules this file used to carry (`node_modules/`, `.git/`) were
+# deleted in the same change. Measured: zero paths in the new surface match
+# either, so they exempted nothing — and a directory-wide exemption that
+# currently does nothing is exactly the one that hides a real key the day
+# somebody vendors a dependency. An allowlist entry that is not load-bearing
+# is a liability, so it goes.
+#
+# What is left is one regex, and it is load-bearing.
+
+title = "sessiontwin committable-content secret scan"
+
+[extend]
+# Start from the maintained upstream ruleset rather than a hand-written one.
+# A local rule list is a list that stops learning about new key formats the day
+# it is written.
+useDefault = true
+
+[allowlist]
+description = "Deliberate exemptions. Each requires a stated reason."
+
+regexes = [
+  # npm lockfile integrity digests: `sha512-` followed by base64. High entropy
+  # by construction, published by npm, and derived from public tarballs — they
+  # are content hashes, not credentials. `package-lock.json` is tracked, so
+  # this one is doing real work on every run. Narrowed to the digest shape
+  # itself rather than allowlisting the file, so a real key pasted into that
+  # file is still caught.
+  '''sha512-[A-Za-z0-9+/=]{40,}''',
+]

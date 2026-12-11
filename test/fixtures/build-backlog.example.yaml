@@ -1,0 +1,60 @@
+# The machine's example backlog, in the shape `stwin/.stwin/build-backlog.example.yaml` has.
+#
+# stwin ignores `.stwin/*` — per-machine mission state — so the example the
+# founder copies from (`scripts/run-backlog.sh`, OPERATING-BIBLE §17) exists
+# only on the laptop that wrote it. No clone of stwin carries it and stwin's
+# git history has never contained it. Two blocks in
+# `test/engineering-super-agent.test.js` read it to prove the cloud parser and
+# `stwin backlog` agree, and on every other machine they failed on ENOENT — a
+# duplication check that was measuring the file system, not the parsers.
+#
+# This is that file's DOCUMENTED shape, tracked here so every clone has the
+# input: five items, `backlog-runner → fleet → morning → sessiontwin →
+# qualifying-live` (OPERATING-BIBLE §17), quoted one-line goals only
+# (`stwin/src/backlog.js`, collectBlockScalar's header), and the field set
+# `stwin/test/backlog.test.js` exercises. It is NOT a copy of the founder's
+# text — nobody here has read it — and the dependency graph is a diamond
+# rather than the chain the bible lists, so the agreement walk has a branch on
+# which two selectors could disagree.
+#
+# The done_when lines are COMMANDS on purpose. That is what the machine's file
+# carries, and it is why the cloud refuses this document as written
+# (`backlogToPlan`, refusal 1): a command must never be stored in the cloud
+# and handed to a worker's shell.
+repo: stwin
+parent_goal: "SessionTwin builds itself to Gate 2"
+
+items:
+  - id: backlog-runner
+    goal: "Backlog runner — status, next, run, mark-pass"
+    done_when: "node --test test/backlog.test.js"
+    budget_wall: 8h
+    budget_usd: 80
+
+  - id: fleet
+    goal: "Fleet coordinator runs two streams to a verdict"
+    done_when: "node --test test/fleet/fleet.test.js"
+    depends: [backlog-runner]
+    budget_wall: 8h
+    budget_usd: 80
+
+  - id: morning
+    goal: "Morning report reads the ledger, not the transcript"
+    done_when: "node --test test/report.test.js"
+    depends: [backlog-runner]
+    budget_wall: 6h
+    budget_usd: 60
+
+  - id: sessiontwin
+    goal: "SessionTwin submits a backlog as one Objective and one Plan"
+    done_when: "npm test"
+    depends: [fleet, morning]
+    budget_wall: 8h
+    budget_usd: 80
+
+  - id: qualifying-live
+    goal: "One qualifying night runs live, end to end, on BYOK auth"
+    done_when: "bash scripts/qualifying-night.sh --verify"
+    depends: [sessiontwin]
+    budget_wall: 12h
+    budget_usd: 120

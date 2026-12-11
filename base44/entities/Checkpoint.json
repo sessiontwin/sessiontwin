@@ -1,0 +1,83 @@
+{
+  "name": "Checkpoint",
+  "type": "object",
+  "title": "Checkpoint",
+  "description": "A tree head somebody wrote down: 'at size N the root was R'. Certificate Transparency calls this a signed tree head. It is what makes a rewrite detectable — the server can forge a self-consistent history, but it cannot forge one that is also consistent with a root an auditor already holds.",
+  "properties": {
+    "mission_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Checkpoints are per mission — one global root would mean a rewrite anywhere invalidates the proof everywhere, which makes the signal useless exactly when it fires."
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of events in the tree when this checkpoint was taken."
+    },
+    "root": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "RFC 6962 Merkle tree hash at that size."
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Why this checkpoint was taken — a nightly automation, a human audit, a hand-off."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised from the mission, so a witnessed root is as private as the ledger it witnesses."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the mission's workspace members, denormalised so a teammate can read the witnessed root without a join RLS cannot express."
+    },
+    "workspace_id": {
+      "type": "string",
+      "description": "Denormalised from the mission so ledger heal can stamp ACL without a join."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when member strip/heal is current."
+    },
+    "original_owner_email": {
+      "type": "string",
+      "description": "The real owner, parked here at publish so unpublish can restore the owner's access after redaction."
+    },
+    "is_public": {
+      "type": "boolean",
+      "default": false,
+      "description": "Marks one mission as a public exhibit. Anonymous visitors can read it and nothing else — the owner rule still governs every other row. This exists because the first deployed page replayed a script: a visitor saw a mission that had happened to somebody, sometime, and could check none of it. A real mission they can audit themselves is a different claim."
+    }
+  },
+  "required": [
+    "mission_id",
+    "size",
+    "root"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "data.is_public": true
+        },
+        {
+          "data.owner_email": "{{user.email}}"
+        },
+        {
+          "data.workspace_member_emails": { "$in": ["{{user.email}}"] }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

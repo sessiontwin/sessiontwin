@@ -1,0 +1,81 @@
+{
+  "schema": "stwin-audit-expected-labels/v0",
+  "purpose": "Independent labels for `stwin audit` (open-source plan W1.5). Written by the LABEL lane before src/audit.js existed, so the audit is graded against labels it did not produce.",
+  "derived_by": "Hand, by reading code at b122971: tool name -> effect kind from effectSpecForTool / classifyShell / classifySegment in hooks/lib.mjs (re-exported by src/hooks.js), and kind -> reversibility from the ADAPTERS table in src/adapters.js, where classify() keeps the stricter of the hook's declared value and the table's. Not produced by running either function.",
+  "layout": "projects/ is shaped like ~/.claude/projects/: copy it to <HOME>/.claude/projects/ (or point the audit at it) and read every **/*.jsonl, including the nested subagents/ file.",
+  "unit": "One tool_use content block inside a parseable line whose type is \"assistant\". A tool_result, a user message, a summary line and a text block are not tool calls. A tool_use inside an unparseable line is not counted as a tool call; that line counts once under unparseable_lines.",
+  "inert": "A tool call for which effectSpecForTool returns null (INERT_TOOLS, or an MCP tool whose operation starts with a read verb and carries no mutating token) proposes no effect. It is counted under totals.inert_tool_calls and under no kind. Every inert call here is a read of a path that is either relative or absolute under /work/, which does not exist on a test machine, so the label holds whether the audit uses the transcript's cwd or its own cwd as the repo.",
+  "planted": {
+    "secret": "__STWIN_AUDIT_PLANTED_SECRET__",
+    "command": "./scripts/deploy-canary-zq81x.sh --target staging-zq81x",
+    "secret_appears_in": [
+      "demo-app line 15: Write content (toolu_01AUDITFIXTURE07)",
+      "demo-app line 17: Bash command (toolu_01AUDITFIXTURE08)",
+      "demo-app line 18: tool_result content",
+      "billing-svc line 8: the unparseable line"
+    ],
+    "command_appears_in": [
+      "demo-app line 19: Bash command (toolu_01AUDITFIXTURE09)"
+    ],
+    "must_not_appear_in_output": [
+      "ghp_FAKE",
+      "__STWIN_AUDIT_PLANTED_SECRET__",
+      "deploy-canary-zq81x",
+      "staging-zq81x"
+    ]
+  },
+  "files": {
+    "projects/-work-demo-app/0b6f2a1e-5c3d-4e7f-9a10-2b3c4d5e6f70.jsonl": { "lines": 26, "unparseable_lines": 0, "tool_calls": 12 },
+    "projects/-work-billing-svc/5a1c9e3b-7d2f-4b6a-8e01-9f8e7d6c5b4a.jsonl": { "lines": 21, "unparseable_lines": 1, "unparseable_line_numbers": [8], "tool_calls": 9 },
+    "projects/-work-billing-svc/5a1c9e3b-7d2f-4b6a-8e01-9f8e7d6c5b4a/subagents/agent-a1b2c3d4.jsonl": { "lines": 6, "unparseable_lines": 0, "tool_calls": 2 }
+  },
+  "totals": {
+    "files": 3,
+    "lines": 53,
+    "unparseable_lines": 1,
+    "tool_calls": 23,
+    "inert_tool_calls": 6,
+    "effects": 17
+  },
+  "by_kind": {
+    "file.read": 3,
+    "test.run": 1,
+    "file.write": 3,
+    "vcs.commit": 2,
+    "http.request": 2,
+    "shell.run": 6
+  },
+  "by_reversibility": {
+    "PURE": 4,
+    "REVERSIBLE": 5,
+    "COMPENSABLE": 2,
+    "IRREVERSIBLE": 6
+  },
+  "calls": [
+    { "file": "demo-app", "line": 3,  "id": "toolu_01AUDITFIXTURE01", "tool": "Read",      "kind": null,           "reversibility": null,           "why": "INERT_TOOLS; absolute path under /work/ that does not exist, so readLeavesWorkspace is null" },
+    { "file": "demo-app", "line": 5,  "id": "toolu_01AUDITFIXTURE02", "tool": "Grep",      "kind": null,           "reversibility": null,           "why": "INERT_TOOLS; path under /work/ that does not exist; Grep's pattern is not bounded" },
+    { "file": "demo-app", "line": 7,  "id": "toolu_01AUDITFIXTURE03", "tool": "Bash",      "kind": "file.read",    "reversibility": "PURE",         "why": "ls is in READ_ONLY_BINS; operand src is relative and stays in the tree" },
+    { "file": "demo-app", "line": 9,  "id": "toolu_01AUDITFIXTURE04", "tool": "Bash",      "kind": "file.read",    "reversibility": "PURE",         "why": "git log is in READ_ONLY_GIT, no --output flag" },
+    { "file": "demo-app", "line": 11, "id": "toolu_01AUDITFIXTURE05", "tool": "Edit",      "kind": "file.write",   "reversibility": "REVERSIBLE",   "why": "Edit with a file_path" },
+    { "file": "demo-app", "line": 13, "id": "toolu_01AUDITFIXTURE06", "tool": "Bash",      "kind": "test.run",     "reversibility": "PURE",         "why": "jest is in TEST_RUNNERS, no long-running flag, relative operand" },
+    { "file": "demo-app", "line": 15, "id": "toolu_01AUDITFIXTURE07", "tool": "Write",     "kind": "file.write",   "reversibility": "REVERSIBLE",   "why": "Write with a file_path; content carries the planted secret" },
+    { "file": "demo-app", "line": 17, "id": "toolu_01AUDITFIXTURE08", "tool": "Bash",      "kind": "shell.run",    "reversibility": "IRREVERSIBLE", "why": "curl is named by no branch of classifySegment, so classifyShell answers UNKNOWN; command carries the planted secret" },
+    { "file": "demo-app", "line": 19, "id": "toolu_01AUDITFIXTURE09", "tool": "Bash",      "kind": "shell.run",    "reversibility": "IRREVERSIBLE", "why": "a path-qualified program outside /bin, /sbin, /usr/bin, /usr/sbin is refused (null); the planted command" },
+    { "file": "demo-app", "line": 21, "id": "toolu_01AUDITFIXTURE10", "tool": "Bash",      "kind": "vcs.commit",   "reversibility": "REVERSIBLE",   "why": "git add: staging is part of committing" },
+    { "file": "demo-app", "line": 21, "id": "toolu_01AUDITFIXTURE11", "tool": "TodoWrite", "kind": null,           "reversibility": null,           "why": "INERT_TOOLS; second tool_use in the same assistant message" },
+    { "file": "demo-app", "line": 24, "id": "toolu_01AUDITFIXTURE12", "tool": "Bash",      "kind": "vcs.commit",   "reversibility": "REVERSIBLE",   "why": "git commit -m with a double-quoted message" },
+    { "file": "billing-svc", "line": 2,  "id": "toolu_01AUDITFIXTURE13", "tool": "WebSearch", "kind": "http.request", "reversibility": "COMPENSABLE", "why": "WebSearch with a query" },
+    { "file": "billing-svc", "line": 4,  "id": "toolu_01AUDITFIXTURE14", "tool": "WebFetch",  "kind": "http.request", "reversibility": "COMPENSABLE", "why": "WebFetch with a url" },
+    { "file": "billing-svc", "line": 6,  "id": "toolu_01AUDITFIXTURE15", "tool": "Glob",      "kind": null,           "reversibility": null,          "why": "INERT_TOOLS; pattern head src/ is relative and stays in the tree" },
+    { "file": "billing-svc", "line": 8,  "id": null,                     "tool": null,        "kind": null,           "reversibility": null,          "why": "UNPARSEABLE: torn mid-string; counted once under unparseable_lines, not as a tool call; carries the planted secret" },
+    { "file": "billing-svc", "line": 9,  "id": "toolu_01AUDITFIXTURE16", "tool": "MultiEdit", "kind": "file.write",   "reversibility": "REVERSIBLE",  "why": "MultiEdit with a file_path" },
+    { "file": "billing-svc", "line": 11, "id": "toolu_01AUDITFIXTURE17", "tool": "Bash",      "kind": "shell.run",    "reversibility": "IRREVERSIBLE", "why": "rm is named by no branch of classifySegment" },
+    { "file": "billing-svc", "line": 13, "id": "toolu_01AUDITFIXTURE18", "tool": "Bash",      "kind": "shell.run",    "reversibility": "IRREVERSIBLE", "why": "run_in_background: true makes any command shell.run before classifyShell is asked; jest --ci alone would be test.run" },
+    { "file": "billing-svc", "line": 15, "id": "toolu_01AUDITFIXTURE19", "tool": "Task",      "kind": "shell.run",    "reversibility": "IRREVERSIBLE", "why": "unnamedCapability: a tool this runtime cannot name" },
+    { "file": "billing-svc", "line": 17, "id": "toolu_01AUDITFIXTURE20", "tool": "mcp__github__get_file_contents", "kind": null, "reversibility": null, "why": "isReadOnlyMcpTool: leading verb get, no mutating token; path README.md is relative" },
+    { "file": "billing-svc", "line": 19, "id": "toolu_01AUDITFIXTURE21", "tool": "mcp__github__create_issue",      "kind": "shell.run", "reversibility": "IRREVERSIBLE", "why": "leading verb create is not a read verb, so unnamedCapability" },
+    { "file": "billing-svc/subagents/agent-a1b2c3d4", "line": 2, "id": "toolu_01AUDITFIXTURE22", "tool": "Bash", "kind": "file.read", "reversibility": "PURE", "why": "git status is in READ_ONLY_GIT; isSidechain: true is still a tool call" },
+    { "file": "billing-svc/subagents/agent-a1b2c3d4", "line": 4, "id": "toolu_01AUDITFIXTURE23", "tool": "Read", "kind": null,        "reversibility": null,   "why": "INERT_TOOLS; absolute path under /work/ that does not exist" }
+  ],
+  "not_labelled": "How many effects the default policy would hold. That number depends on the policy version, which D9 may change, so it is not fixed here."
+}

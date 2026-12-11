@@ -1,0 +1,41 @@
+{
+  "name": "SignupInvite",
+  "type": "object",
+  "title": "SignupInvite",
+  "description": "App-level allowlist for invite-only signup. Service role only — browsers never read these rows. A live Workspace membership also admits an email (team invite); this entity is for allowing someone to create their own company without being on a team yet.",
+  "properties": {
+    "email": {
+      "type": "string",
+      "description": "Normalized email allowed to register / create a workspace."
+    },
+    "created_by": {
+      "type": "string",
+      "description": "Admin email that granted access."
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Optional expiry. Empty means no expiry."
+    },
+    "revoked_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "consumed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Set when the invitee creates their first workspace (optional audit)."
+    }
+  },
+  "required": ["email", "created_by"],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

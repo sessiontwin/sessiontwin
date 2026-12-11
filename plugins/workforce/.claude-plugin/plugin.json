@@ -1,0 +1,26 @@
+{
+  "name": "workforce",
+  "displayName": "Workforce",
+  "version": "0.1.0",
+  "description": "64 company roles as Claude Code agents, plus a Stop hook that blocks a turn from ending while the project's tests fail, up to 3 times in a row. Each one ships a file, classifies every fact, hands off by name, and is instructed never to send, post, pay, sign or deploy.",
+  "author": {
+    "name": "SessionTwin",
+    "url": "https://github.com/sessiontwin"
+  },
+  "repository": "https://github.com/sessiontwin/sessiontwin",
+  "license": "Apache-2.0",
+  "keywords": [
+    "agents",
+    "subagents",
+    "roles",
+    "company",
+    "engineering",
+    "product",
+    "design",
+    "marketing",
+    "sales",
+    "customer-success",
+    "finance",
+    "legal"
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "Identity",
+  "type": "object",
+  "title": "Identity",
+  "description": "An agent public key. Only ever the public half — if the backend could sign, none of the guarantees below would survive a compromised backend.\n\nNeither create nor delete is permitted. create is closed because an entity whose job is to say which key is trusted must not accept rows from anyone merely logged in; keys are registered by ensureIdentityRegistered() through the service role. delete is closed for a subtler reason: removing a key that has signed steps would make those steps unverifiable forever, so a key is never withdrawn once it exists.\n\nA consequence, recorded rather than hidden: two rows carrying only {kty} survive from an automated audit that ran before create was closed. They are inert — no step is signed by them, and verify() returns false rather than throwing on a malformed key (guarded by a named test) — and they cannot be removed without also permitting the removal of keys that matter.",
+  "properties": {
+    "fingerprint": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "SHA-256 over the canonical curve coordinates. Stable regardless of JWK key order."
+    },
+    "public_jwk": {
+      "type": "object",
+      "description": "The public key, as a JWK. Served to the browser so verification happens client-side. create is false: keys are registered only by ensureIdentityRegistered() through the service role. It used to be true, and an automated audit left two rows behind carrying only {kty} — no curve, no coordinates, unusable for verification. Nothing had signed with them so nothing broke, but an entity whose whole job is to say which key is trusted should not accept rows from anyone who is merely logged in."
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "fingerprint",
+    "public_jwk"
+  ],
+  "rls": {
+    "create": false,
+    "read": true,
+    "update": false,
+    "delete": false
+  }
+}

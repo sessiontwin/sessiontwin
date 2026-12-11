@@ -1,0 +1,24 @@
+{
+  "name": "User",
+  "type": "object",
+  "description": "Extends the built-in User. This file exists mainly so that it exists: `entities push` reconciles the remote set against the local directory, and the first push without it reported `Warning: Deleted: User` — the built-in entity that `auth.me()` and every `{{user.email}}` rule in this project depend on. A warning is a strange way to be told that authentication has been removed.\n\nBuilt-in fields (id, email, full_name, role) are managed by the platform and must not be redefined here.",
+  "properties": {
+    "away_since": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When this person last closed the laptop. The product's whole claim is about what happens after that moment, so it is worth being able to say how long the work has been running unattended."
+    }
+  },
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.email": "{{user.email}}" },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false,
+    "$comment": "ADDED after audit. This was the only entity of 23 with no `rls` key at all, and every other file in this directory spells out why that matters. All tenants share one Base44 app, so an unscoped User entity means `entities.User.list()` from any signed-in browser session enumerates every user of every workspace — email, full name, platform role. The repo's own RLS simulator encodes the semantics that made it dangerous (`test/harness/base44-fake.js`: no rules declared = open), and BOTH guard tests that exist to catch exactly this skipped it, because both were written as `if (!rls) continue`. A guard whose skip condition is the bug is not a guard; `test/mission-rls-tenancy.test.js` now fails on a missing block rather than passing over it. Read is scoped to the row's own subject plus platform admin. Nothing in the product reads this entity from a browser client — the one caller, `functions/auth-link/entry.js`, holds the service role — so the narrow rule costs no feature."
+  }
+}

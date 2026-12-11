@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <rect width="1200" height="630" fill="#090a0c"/>
+  <circle cx="980" cy="140" r="220" fill="#3ec8d6" opacity="0.12"/>
+  <circle cx="1040" cy="520" r="180" fill="#e8c078" opacity="0.08"/>
+  <g transform="translate(980 315)">
+    <g fill="none" stroke="#3ec8d6" stroke-width="1.2" opacity="0.55">
+      <line x1="-8" y1="-150" x2="8" y2="-150"/>
+      <line x1="-28" y1="-110" x2="28" y2="-110"/>
+      <line x1="-48" y1="-70" x2="48" y2="-70"/>
+      <line x1="-56" y1="-30" x2="56" y2="-30"/>
+      <line x1="-48" y1="10" x2="48" y2="10"/>
+      <line x1="-28" y1="50" x2="28" y2="50"/>
+      <line x1="-8" y1="90" x2="8" y2="90"/>
+      <line x1="-32" y1="130" x2="32" y2="130"/>
+    </g>
+    <g fill="#e8e2d4">
+      <circle cx="8" cy="-150" r="4"/>
+      <circle cx="28" cy="-110" r="4"/>
+      <circle cx="48" cy="-70" r="4"/>
+      <circle cx="56" cy="-30" r="4"/>
+      <circle cx="-48" cy="10" r="4"/>
+      <circle cx="-28" cy="50" r="4"/>
+      <circle cx="8" cy="90" r="4"/>
+      <circle cx="32" cy="130" r="4"/>
+    </g>
+    <g fill="#3ec8d6">
+      <circle cx="-8" cy="-150" r="4"/>
+      <circle cx="-28" cy="-110" r="4"/>
+      <circle cx="-48" cy="-70" r="4"/>
+      <circle cx="-56" cy="-30" r="4"/>
+      <circle cx="48" cy="10" r="4"/>
+      <circle cx="28" cy="50" r="4"/>
+      <circle cx="-8" cy="90" r="4"/>
+      <circle cx="-32" cy="130" r="4"/>
+    </g>
+  </g>
+  <rect x="72" y="72" width="22" height="22" rx="6" fill="#e8e2d4"/>
+  <circle cx="83" cy="83" r="5" fill="#3ec8d6"/>
+  <text x="108" y="90" fill="#e8e2d4" font-family="Georgia, serif" font-size="28">sessiontwin</text>
+  <text x="72" y="280" fill="#e8e2d4" font-family="Georgia, serif" font-size="64">The company. Not the model.</text>
+  <text x="72" y="360" fill="#b7b0a0" font-family="Georgia, serif" font-size="52" font-style="italic">The agent is not the judge.</text>
+  <text x="72" y="540" fill="#8a8578" font-family="ui-monospace, monospace" font-size="18" letter-spacing="4">INVITE ONLY &#183; sessiontwin.ai</text>
+</svg>

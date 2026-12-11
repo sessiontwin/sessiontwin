@@ -1,0 +1,2 @@
+/* Landing markup carries its own <style> from legacy/html/index.landing.html.
+   Do not restyle body/html here — it leaks into other SPA routes. */

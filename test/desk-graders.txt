@@ -1,0 +1,28 @@
+# THE DESKS. One path per line, exactly as `ls test/*.test.js` prints it.
+#
+# Each file here is a department grader: it grades an artifact at a declared
+# path under docs/ that is ABSENT at HEAD on purpose, so the department stays
+# dispatchable (docs/content/BRIEF-CONTENT.md, "The artifact path"). They are
+# red by design and MUST stay red until a mission fills the desk. `npm test`
+# and `npm run test:ci` run everything else; `npm run test:all` runs them with
+# everything; `npm run test:desks` runs only these. One line per dept-* verifier in supabase/functions/_shared/
+# done-when.ts; add a department there and here, and no script needs editing
+# (test/the-ci-gate-runs-everything-but-the-desks.test.js refuses one missing).
+#
+# A line starting with `#` is a comment. No blank lines: with `grep -f` an
+# empty pattern matches every line, which would exclude the whole suite.
+test/a-decision-with-no-default-is-a-delay.test.js
+test/a-design-a-builder-cannot-implement-is-a-picture.test.js
+test/a-document-a-reader-cannot-act-on-is-not-a-deliverable.test.js
+test/a-finding-nobody-can-trace-is-not-research.test.js
+test/a-founder-post-is-sent-by-the-founder.test.js
+test/a-marketing-claim-that-cannot-be-graded-is-not-a-mission.test.js
+test/a-metric-with-no-source-is-a-rumour.test.js
+test/a-number-nobody-can-rerun-is-not-a-model.test.js
+test/a-policy-that-describes-no-system-is-an-intention.test.js
+test/a-process-with-no-owner-is-not-a-process.test.js
+test/a-reply-a-machine-wrote-is-sent-by-a-human.test.js
+test/a-role-with-no-rejection-rule-is-a-wish-list.test.js
+test/a-spec-engineering-cannot-check-is-not-a-spec.test.js
+test/an-experiment-with-no-kill-rule-is-a-wish.test.js
+test/an-outreach-a-machine-wrote-may-not-name-a-stranger.test.js

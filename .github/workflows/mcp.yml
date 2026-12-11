@@ -1,0 +1,45 @@
+# The MCP server's own suite, on the Node it claims and the Node it ships on.
+#
+# `mcp/` is its own package with its own `engines.node` (`>=20`) and its own
+# Dockerfile (`FROM node:20-alpine`, deployed to Fly as mcp.sessiontwin.ai).
+# Until 2026-09-17 nothing unattended ran `npm run test:mcp` — it is a link of
+# `npm run check`, which no workflow runs — and nothing read its engines claim
+# beside the image that actually executes it. Measured before writing this:
+# 34/34 on Node 20.20.2 and on Node 22.22.2, in this checkout.
+#
+# This is a separate file, not a job in ci.yml, on purpose: the root package's
+# floor is 22 and `test/an-engines-claim-is-not-a-wish.test.js` reads every
+# `node-version:` pin in ci.yml as a version the ROOT claims to run on. A Node
+# 20 pin there would be a root claim nobody made. Here it is the mcp claim,
+# and the same test's mcp half reads THIS file for it: the floor mcp declares
+# must be exercised below, no version below the floor may appear, and the
+# Dockerfile's image must satisfy the floor.
+#
+# NOT VERIFIED ON A RUNNER. Actions billing is dead; the shape is graded, the
+# run is not.
+name: mcp
+
+on:
+  # Dispatch only until launch: nothing here runs on push, pull request or tag,
+  # so no Actions minutes are spent. Run it from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["20", "22"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+      # The suite imports mcp/src, which imports express, hono, jose and the
+      # MCP SDK — mcp's own lockfile, not the root's.
+      - run: npm ci --prefix mcp
+      - run: npm run test:mcp

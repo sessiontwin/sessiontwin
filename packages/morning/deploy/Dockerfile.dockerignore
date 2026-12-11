@@ -1,0 +1,5 @@
+# Read by BuildKit for `docker build -f deploy/Dockerfile`. Everything is
+# excluded except the morning release tarball, so no credential file,
+# ~/.morning copy, .env or node_modules can reach the build context.
+*
+!sessiontwin-morning-*.tgz

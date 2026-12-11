@@ -1,0 +1,58 @@
+{
+  "id": "D2",
+  "family": "D",
+  "name": "Reject completion, return to repair",
+  "reversibility": "reversible",
+  "observableInputs": [
+    "failing predicates",
+    "repair count",
+    "whether the failure differs from the previous one"
+  ],
+  "deterministicPolicy": "Automatic on verdict FAIL with repairs under cap. No Twin involvement required.",
+  "learnedPolicy": "None needed \u2014 the contract already decided.",
+  "confidence": {
+    "gates": [
+      {
+        "below": 0.7,
+        "mayDecide": "nothing \u2014 queue for the human"
+      },
+      {
+        "range": [
+          0.7,
+          0.9
+        ],
+        "mayDecide": "PURE or REVERSIBLE only"
+      },
+      {
+        "atLeast": 0.9,
+        "mayDecide": "up to COMPENSABLE, with a revocation window and a morning receipt"
+      }
+    ],
+    "neverRegardlessOfConfidence": "IRREVERSIBLE always reaches a human",
+    "formula": "not applicable \u2014 deterministic"
+  },
+  "auditTrail": {
+    "eventType": "DecisionMade",
+    "fields": [
+      "decisionId",
+      "class:D2",
+      "outcome",
+      "confidence",
+      "deterministic_rules_fired[]",
+      "preferences_consulted[{id,support,evidence_seqs}]",
+      "bundle_digest",
+      "twin_version",
+      "counterfactual",
+      "failing_predicates[]",
+      "repair_attempt"
+    ]
+  },
+  "notes": null,
+  "neverRules": [
+    "never turn a deterministic DENY into an ALLOW",
+    "never authorize an IRREVERSIBLE effect at any confidence",
+    "never decide without an audit record",
+    "never modify its own preference bundle or policy",
+    "never let a model output be the decision \u2014 only a labelled input"
+  ]
+}

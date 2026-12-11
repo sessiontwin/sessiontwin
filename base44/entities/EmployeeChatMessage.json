@@ -1,0 +1,56 @@
+{
+  "name": "EmployeeChatMessage",
+  "type": "object",
+  "title": "EmployeeChatMessage",
+  "description": "One append-only message in a founder↔AI-employee chat thread. Never invents Runtime progress — status records what the company actually applied.",
+  "properties": {
+    "workspace_id": { "type": "string" },
+    "owner_email": { "type": "string" },
+    "member_emails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "agent_id": {
+      "type": "string",
+      "description": "The AI employee this thread addresses."
+    },
+    "role": {
+      "type": "string",
+      "enum": ["founder", "employee", "system"],
+      "description": "founder = human; employee = agent reply from applied work; system = honesty / refuse."
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+    },
+    "cite": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Honest provenance (API name, mission id prefix, refused reason)."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["recorded", "queued", "applied", "refused"],
+      "default": "recorded"
+    },
+    "effect": {
+      "type": "object",
+      "description": "Optional links to what the send did: objective_id, mission_id, instruct parent, approval_id."
+    },
+    "acl_epoch": { "type": "integer" }
+  },
+  "required": ["workspace_id", "owner_email", "agent_id", "role", "text"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

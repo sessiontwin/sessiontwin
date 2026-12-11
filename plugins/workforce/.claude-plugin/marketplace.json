@@ -1,0 +1,22 @@
+{
+  "name": "workforce",
+  "description": "SessionTwin Workforce: the employee roster plugin for Claude Code.",
+  "owner": {
+    "name": "SessionTwin",
+    "url": "https://github.com/sessiontwin"
+  },
+  "plugins": [
+    {
+      "name": "workforce",
+      "source": "./",
+      "description": "64 company roles as Claude Code agents, plus a Stop hook that blocks a turn from ending while the project's tests fail, up to 3 times in a row.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "tags": [
+        "agents",
+        "roles",
+        "company"
+      ]
+    }
+  ]
+}

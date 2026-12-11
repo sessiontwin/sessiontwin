@@ -1,0 +1,20 @@
+{
+  "name": "sessiontwin",
+  "owner": {
+    "name": "SessionTwin"
+  },
+  "metadata": {
+    "description": "The sessiontwin-verify plugin, served from its own repository: a done gate for Claude Code. Its Stop hook refuses 'done' until the bar committed in .stwin/done-when passes; a local MCP server and hash-chained receipts come with it. It does not govern individual tool calls; see KNOWN-LIMITS."
+  },
+  "plugins": [
+    {
+      "name": "sessiontwin-verify",
+      "source": "./plugin",
+      "description": "Done gate for Claude Code. A Stop and SubagentStop hook refuses 'done' until the bar you committed (.stwin/done-when, or your detected test command) passes on a clean copy of the work, with committed tests put back first; after a bounded number of blocks it lets Claude stop and records the work as NOT done. Every verdict gets a hash-chained receipt in .stwin/receipts. A local MCP server reads and proposes the bar, runs the check, and reads receipts. It does not govern individual tool calls, and the verifier still runs your project's own code: see KNOWN-LIMITS.",
+      "version": "0.1.0",
+      "author": {
+        "name": "SessionTwin"
+      }
+    }
+  ]
+}

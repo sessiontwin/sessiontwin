@@ -1,0 +1,124 @@
+{
+  "name": "Belief",
+  "type": "object",
+  "title": "Belief",
+  "description": "One thing the company knows, with its provenance. This is deliberately NOT a knowledge dump: every row declares what SORT of claim it is making, so a reader can tell an observation from a guess without parsing English, and every row cites the rows it was read out of. Only the five kinds that have no existing home are ever stored here — assumption, uncertainty, policy, failure, learning. The other eight kinds the Brain reasons over (fact, observation, inference, objective, plan, decision, precedent, result) are DERIVED at read time from Mission, Verdict, Objective, Plan and answered Approval rows and are never written down, because a stored copy of a truth the ledger already holds drifts from the ledger it claims to summarise — the same rule Objective.json and Plan.json state about rollups. `standing` is a word, not a percentage: there is no measurement behind '72% confident' and a founder would reasonably read one as if there were. A belief reality has since contradicted is marked, never deleted — a company that erases what it got wrong cannot learn from it. Row rules are false for write, as everywhere else: the Company Brain is a program holding a scoped machine credential and must never reach the store directly.",
+  "properties": {
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The one tenant this belief belongs to. Set from the live Workspace row by the handler, never from the caller."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised for RLS, exactly as Mission, Objective and Plan do it — the rule language has no join to Workspace."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the workspace's live members, so a teammate can read the company's knowledge without a join RLS cannot express."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when membership denormalisation is current."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["assumption", "uncertainty", "policy", "failure", "learning"],
+      "description": "assumption: believed without evidence, written down precisely so it can be attacked and so reality can contradict it. uncertainty: a named unknown — an unknown nobody named is an unknown nobody can resolve. policy: a rule the company operates by that is not already code. failure: a classified failure, the class rather than the stack trace, so the next plan avoids the class instead of the instance. learning: what changed as a result. The eight derived kinds are absent from this enum on purpose; adding one would create a second copy of a row that already exists."
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600,
+      "description": "What is believed, in one sentence. Not a summary of several rows — a summary is a second statement of them, and then the company has two."
+    },
+    "standing": {
+      "type": "string",
+      "enum": ["evidenced", "asserted", "contradicted"],
+      "default": "evidenced",
+      "description": "evidenced: at least one row in this workspace says so. asserted: somebody stated it without evidence. contradicted: a row now says the opposite. Three words, each with a testable definition — a number here would be a fabricated confidence."
+    },
+    "citations": {
+      "type": "array",
+      "description": "The rows this was read out of. A belief with no citation is not knowledge, and the Brain's own constructor throws rather than building one — so an empty array here means something wrote this row that was not the Brain.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string" },
+          "id": { "type": "string" },
+          "field": { "type": "string" },
+          "mission_id": { "type": "string" },
+          "step": { "type": "integer" },
+          "repo": {
+            "type": "string",
+            "description": "For `type: \"session\"` — which repository the session ran in. The Brain's other citations are rows, which carry their own scope; a session is a place, and a learning about one codebase is not evidence about another."
+          },
+          "tool": {
+            "type": "string",
+            "description": "For `type: \"session\"` — which agent produced it (`claude-code`, `cursor`). Named because a learning about how one tool behaves is not a learning about the other."
+          },
+          "digest": {
+            "type": "string",
+            "description": "For `type: \"session\"` — SHA-256 over the session text the extractor actually read. Attests WHICH session produced the claim without storing the session. The raw text is never sent; this is what makes the citation checkable anyway, the same trick `morning/lib/knowledge-pack.js` uses to prove which instructions were in effect."
+          }
+        },
+        "required": ["type"]
+      }
+    },
+    "failure_class": {
+      "type": "string",
+      "enum": [
+        "temporary",
+        "wrong_strategy",
+        "missing_capability",
+        "missing_information",
+        "policy_restriction",
+        "external_dependency",
+        "human_judgment"
+      ],
+      "description": "For kind `failure` and for the `learning` a failure produced: which of the seven classes it was. The class is what decides whether retrying is recovery or repetition, and a system with only one word for failure retries everything."
+    },
+    "objective_id": {
+      "type": "string",
+      "description": "The outcome this belief came out of, when it came out of one. Not required: a policy or an assumption is about the company, not about one objective."
+    },
+    "deliberation_id": {
+      "type": "string",
+      "description": "The reasoning record that produced this belief, when one did. Lets a founder ask 'why does the company believe this' of a row rather than of a narrative."
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When this was true, as distinct from when the row was written. A belief with no observation time cannot be asked whether it is still valid."
+    },
+    "valid": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the company still holds this. False means superseded or disproved — the row stays, because deleting what the company got wrong is how it stops learning."
+    },
+    "contradicted_by": {
+      "type": "string",
+      "maxLength": 400,
+      "description": "The row that overturned this, named. 'Reality has contradicted it' is only a checkable claim if the contradicting evidence is cited."
+    },
+    "recorded_by": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "brain://company for anything the Brain folded. A founder-stated policy or assumption carries their email, because who asserted something is part of what the assertion is worth."
+    }
+  },
+  "required": ["workspace_id", "owner_email", "kind", "statement"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.workspace_member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

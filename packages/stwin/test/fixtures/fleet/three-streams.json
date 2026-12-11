@@ -1,0 +1,29 @@
+{
+  "parent": {
+    "goal": "three-stream fleet proof — more streams than the concurrency cap",
+    "done_when": "test -f alpha.txt && test -f beta.txt && test -f gamma.txt"
+  },
+  "streams": [
+    {
+      "id": "alpha",
+      "goal": "create alpha.txt",
+      "path_prefix": "alpha.txt",
+      "done_when": "test -f alpha.txt",
+      "worker": { "file": "alpha.txt", "content": "alpha\n", "message": "fleet stream alpha" }
+    },
+    {
+      "id": "beta",
+      "goal": "create beta.txt",
+      "path_prefix": "beta.txt",
+      "done_when": "test -f beta.txt",
+      "worker": { "file": "beta.txt", "content": "beta\n", "message": "fleet stream beta" }
+    },
+    {
+      "id": "gamma",
+      "goal": "create gamma.txt",
+      "path_prefix": "gamma.txt",
+      "done_when": "test -f gamma.txt",
+      "worker": { "file": "gamma.txt", "content": "gamma\n", "message": "fleet stream gamma" }
+    }
+  ]
+}

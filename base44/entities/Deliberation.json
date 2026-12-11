@@ -1,0 +1,155 @@
+{
+  "name": "Deliberation",
+  "type": "object",
+  "title": "Deliberation",
+  "description": "One reasoning record behind one consequential decision — including, and especially, a decision NOT to act. It exists because nothing else in this system can hold that: a delegation leaves a signed ledger step, an escalation leaves an Approval, but 'the company considered this outcome and decided that spending on it now would be guessing' left no trace at all, and a decision nobody can see is indistinguishable from a system that was simply idle. Exactly one of five decisions is recorded, and four of them are forms of not acting — autonomy is not constant activity, and a system that acts every five minutes because a cron fired is not autonomous, only uncontrolled. This is NOT chain of thought and must never be surfaced as if it were: it is the audit trail, and `summary` is the part a human reads. Row rules are false for write, as everywhere else: the Company Brain is a program holding a scoped machine credential and must never reach the store directly.",
+  "properties": {
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The one tenant this deliberation belongs to. Set from the live Workspace row by the handler, never from the caller."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised for RLS, exactly as Mission, Objective and Plan do it — the rule language has no join to Workspace."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the workspace's live members, so a teammate can read why the company decided what it decided."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when membership denormalisation is current."
+    },
+    "objective_id": {
+      "type": "string",
+      "description": "The outcome this deliberation was about. Null only for a company-level deliberation that names no single objective."
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "proceed",
+        "no_action_required",
+        "insufficient_evidence",
+        "wait_external_dependency",
+        "founder_judgment_required"
+      ],
+      "description": "proceed: hand it to the Super Agent. no_action_required: nothing is owed — a successful outcome of a tick, not a null result. insufficient_evidence: acting now would be guessing, and what is missing is named. wait_external_dependency: the block is outside the company and retrying cannot move it. founder_judgment_required: a human genuinely has to decide — not 'the agent stopped, please restart', which is the OS's to recover and never the founder's to absorb."
+    },
+    "why": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "One honest paragraph, written from the cited rows and nothing else."
+    },
+    "objective_statement": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "The objective as it read at the moment of the decision. Copied rather than joined, because the objective can be restated afterwards and a reasoning record that silently re-reads its subject is a record of a decision nobody made."
+    },
+    "context": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 600 },
+      "description": "What was true around this objective when it was decided."
+    },
+    "constraints": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 600 },
+      "description": "What the company was not allowed to do. Read from the law and the recovery policy, never restated in the Brain's own words."
+    },
+    "evidence": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 600 },
+      "description": "The rows that supported the decision, in words, with `citations` carrying the ids."
+    },
+    "unknowns": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 600 },
+      "description": "What was missing at decision time. An empty list is a claim that nothing was unknown, so it is only ever empty when that is true."
+    },
+    "options": {
+      "type": "array",
+      "description": "What was considered, and which was chosen. Options that were never real are not listed — a menu padded with alternatives nobody weighed makes a decision look more considered than it was.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "option": { "type": "string", "maxLength": 600 },
+          "chosen": { "type": "boolean" },
+          "why": { "type": "string", "maxLength": 600 }
+        },
+        "required": ["option"]
+      }
+    },
+    "plan": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "What would happen next if this proceeded. Null when it did not."
+    },
+    "expected_outcome": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "What success would look like, stated before the work rather than after it — so the company can be wrong on the record."
+    },
+    "verification": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "What evidence would prove it succeeded. Only a verifier a linked machine knows, preferring one this company has already passed — a definition of done nobody can run is not one."
+    },
+    "recovery": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "What happens when it does not work, decided before it does not work."
+    },
+    "challenges": {
+      "type": "array",
+      "description": "The seven fixed questions this decision was attacked with, and how each came back. `unknown` is used freely: most cannot be settled from rows, and a self-critique that always answers 'held' is decoration. A `broken` verdict does not veto the decision — it is shown to the founder as the thing most likely to be wrong about it, because a Brain that silently overturns itself on its own critique is reasoning in a loop nobody can audit.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": { "type": "string", "maxLength": 80 },
+          "verdict": { "type": "string", "enum": ["held", "broken", "unknown"] },
+          "detail": { "type": "string", "maxLength": 800 }
+        },
+        "required": ["question", "verdict"]
+      }
+    },
+    "citations": {
+      "type": "array",
+      "description": "The rows behind the decision. A reasoning record that cannot name what it read is a narrative.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string" },
+          "id": { "type": "string" },
+          "field": { "type": "string" },
+          "mission_id": { "type": "string" },
+          "step": { "type": "integer" }
+        },
+        "required": ["type"]
+      }
+    },
+    "bottleneck": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "What the rows said was limiting the company at this moment, from the fixed bottleneck order. Absent when no row named one — which is not the same as there being none, and is stored as absence rather than as 'none'."
+    },
+    "recorded_by": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "brain://company. One Brain per workspace — a second would be a second direction."
+    }
+  },
+  "required": ["workspace_id", "owner_email", "decision"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.workspace_member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

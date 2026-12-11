@@ -1,0 +1,52 @@
+{
+  "name": "Environment",
+  "type": "object",
+  "title": "Environment",
+  "description": "Execution Worker — where work runs (customer's machine). Independent of which AI tool performs the work. Employee ≠ Worker ≠ Tool.",
+  "properties": {
+    "workspace_id": { "type": "string" },
+    "owner_email": { "type": "string" },
+    "member_emails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "Founder-facing name, e.g. MacBook Pro."
+    },
+    "machine_fingerprint": {
+      "type": "string",
+      "maxLength": 160,
+      "description": "Stable id from the linked worker (host:repo key)."
+    },
+    "tools": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Executor URIs this worker can run, e.g. cli://claude-code."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["online", "stale", "offline"],
+      "default": "offline"
+    },
+    "last_seen_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "acl_epoch": { "type": "integer" }
+  },
+  "required": ["workspace_id", "owner_email", "label", "machine_fingerprint"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

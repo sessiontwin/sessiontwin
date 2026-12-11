@@ -1,0 +1,6 @@
+{
+  // Nightly. Frequent enough that a rewrite has a narrow window to hide in,
+  // rare enough that the witness itself is not noise.
+  "name": "checkpoint",
+  "entry": "entry.js"
+}

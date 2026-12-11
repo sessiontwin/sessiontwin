@@ -1,0 +1,399 @@
+/* Founder Chat — Stripe-inspired bubble + full panel */
+
+.fc-widget {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right, 0px));
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  z-index: 200;
+  pointer-events: none;
+}
+
+.fc-widget > * { pointer-events: auto; }
+
+.fc-widget-backdrop {
+  position: fixed;
+  inset: 0;
+  border: none;
+  background: color-mix(in oklch, var(--twin-ink) 12%, transparent);
+  backdrop-filter: blur(2px);
+  cursor: default;
+  z-index: -1;
+}
+
+.fc-widget-panel {
+  position: absolute;
+  right: 0;
+  bottom: 68px;
+  width: min(400px, calc(100vw - 40px));
+  height: min(560px, calc(100dvh - 120px));
+  animation: fc-panel-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: bottom right;
+}
+
+@keyframes fc-panel-in {
+  from { opacity: 0; transform: scale(0.94) translateY(12px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.fc-launcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 18px 0 16px;
+  border: none;
+  border-radius: 100px;
+  background: linear-gradient(145deg, oklch(0.22 0.04 260), oklch(0.16 0.03 270));
+  color: oklch(0.98 0.002 90);
+  font: 500 14px/1 var(--font-sans);
+  cursor: pointer;
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, white 8%, transparent),
+    0 12px 32px -8px rgba(0, 0, 0, 0.35),
+    0 4px 12px -4px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fc-launcher:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, white 12%, transparent),
+    0 16px 40px -8px rgba(0, 0, 0, 0.4),
+    0 6px 16px -4px rgba(0, 0, 0, 0.22);
+}
+
+.fc-widget--open .fc-launcher {
+  width: 52px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.fc-launcher-icon {
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0.95;
+}
+
+.fc-launcher-label { letter-spacing: 0.01em; }
+
+.fc-launcher-badge {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 100px;
+  background: var(--twin-accent);
+  color: white;
+  font: 600 11px/18px var(--mono);
+  box-shadow: 0 0 0 2px oklch(0.16 0.03 270);
+}
+
+.fc-launcher { position: relative; }
+
+/* ── Panel shell ─────────────────────────────────────────────────────────── */
+
+.fc-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid color-mix(in oklch, var(--border) 90%, transparent);
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.04),
+    0 24px 64px -16px rgba(0, 0, 0, 0.22);
+}
+
+.fc-panel--bubble {
+  border-radius: 14px;
+}
+
+.fc-panel--full {
+  min-height: min(640px, calc(100dvh - 220px));
+  border-radius: 16px;
+}
+
+.fc-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 75%, transparent);
+  background: linear-gradient(180deg, color-mix(in oklch, var(--background) 40%, var(--card)), var(--card));
+}
+
+.fc-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fc-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 50% 45%, var(--twin-accent) 0 6px, transparent 6.5px),
+    linear-gradient(145deg, oklch(0.2 0.03 270), oklch(0.14 0.02 270));
+  box-shadow: 0 0 0 1px color-mix(in oklch, white 10%, transparent);
+}
+
+.fc-header-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 400;
+  margin: 0 0 2px;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.fc-header-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.4;
+}
+
+.fc-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fc-header-link {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--twin-accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.fc-header-link:hover { text-decoration: underline; }
+
+.fc-header-close {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fc-header-close:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.fc-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fc-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.fc-msg--user { align-items: flex-end; }
+
+.fc-msg-label {
+  font: 600 10px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted-foreground);
+  padding: 0 4px;
+}
+
+.fc-bubble {
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.fc-msg--user .fc-bubble {
+  max-width: 90%;
+  background: var(--twin-ink);
+  color: var(--background);
+  border-bottom-right-radius: 4px;
+}
+
+.fc-msg--os .fc-bubble {
+  background: color-mix(in oklch, var(--secondary, var(--muted)) 45%, var(--card));
+  border: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
+  border-bottom-left-radius: 4px;
+}
+
+.fc-bubble--typing { color: var(--muted-foreground); }
+
+.fc-bubble-text { margin: 0; white-space: pre-wrap; }
+
+.fc-cite {
+  display: block;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
+  font: 400 11px/1.45 var(--mono);
+  color: var(--muted-foreground);
+}
+
+.fc-footer {
+  flex-shrink: 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  background: color-mix(in oklch, var(--secondary, var(--muted)) 18%, var(--card));
+}
+
+.fc-chips {
+  display: flex;
+  gap: 6px;
+  padding: 8px 14px 0;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+}
+
+.fc-chips::-webkit-scrollbar { display: none; }
+
+.fc-chip {
+  flex: none;
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  background: var(--background);
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+
+.fc-chip:hover:not(:disabled) {
+  border-color: var(--twin-accent);
+  color: var(--foreground);
+}
+
+.fc-chip:disabled { opacity: 0.5; cursor: default; }
+
+.fc-chips--instruct {
+  padding-top: 4px;
+}
+
+.fc-chip--instruct {
+  border-color: color-mix(in oklch, var(--twin-accent) 35%, var(--border));
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.fc-msg--instruct .fc-bubble {
+  border-color: color-mix(in oklch, var(--twin-accent) 25%, var(--border));
+}
+
+.fc-instruct-cta {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.fc-input-wrap {
+  padding: 10px 14px max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+.fc-input-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  min-height: 44px;
+}
+
+.fc-input-box:focus-within {
+  border-color: var(--twin-accent);
+  outline: 2px solid color-mix(in oklch, var(--twin-accent) 18%, transparent);
+}
+
+.fc-input {
+  flex: 1;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  outline: none;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0;
+  width: auto;
+}
+
+.fc-send {
+  flex: none;
+  padding: 8px 14px !important;
+  min-height: 36px;
+}
+
+/* ── Dashboard full tab ──────────────────────────────────────────────────── */
+
+.fc-dashboard-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 24px;
+  padding: 4px;
+  background: var(--muted);
+  border-radius: 12px;
+  width: fit-content;
+}
+
+.fc-dashboard-tab {
+  padding: 9px 18px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  font: 500 14px/1 var(--font-sans);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.fc-dashboard-tab.active {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.fc-full-wrap {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.fc-full-wrap .fc-panel--full {
+  height: min(680px, calc(100dvh - 240px));
+}

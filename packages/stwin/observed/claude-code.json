@@ -1,0 +1,30 @@
+{
+  "adapter": "claude-code",
+  "command": "claude",
+  "args": [
+    "-p",
+    "${BRIEF}",
+    "--permission-mode",
+    "acceptEdits",
+    "--output-format",
+    "stream-json",
+    "--verbose"
+  ],
+  "governance": "hooks",
+  "ledger": "observed/claude-code.events.jsonl",
+  "effects": [
+    "ef_7f329160",
+    "ef_80e41dda",
+    "ef_ef3af805"
+  ],
+  "chainHead": "c99e3d847c7fee5b4c66c4965b73b43d0cb1faf4fb3ce00ddf6d0dd49038f455",
+  "observedAt": "2026-08-22T13:23:09.538Z",
+  "isolated": false,
+  "note": "Rescued 2026-08-22 from the mission repo under /private/tmp, where the only copy lived. The claim in docs/EVIDENCE-LOOP-CLOSED-2026-08-21.md was true and uncheckable: its mission id, commit and head appeared in that markdown and nowhere else. Copied by the CTO under standing authority after verifying the chain from the preserved evidence. Three effects proposed through the hook, all resolved, none denied — so this proves the governed path carries work, and does NOT exercise a refusal. Same-uid: the run needed STWIN_ALLOW_SAME_UID_PARTICIPANT=1.",
+  "launch": {
+    "exitCode": 0,
+    "durationMs": 18852,
+    "moved": true,
+    "inert": false
+  }
+}

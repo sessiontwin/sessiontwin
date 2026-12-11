@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "constraints": [],
+  "invariants": [],
+  "outcomes": [
+    {
+      "id": "tests",
+      "run": "npm test"
+    },
+    {
+      "id": "done-when",
+      "run": "python3 -c \"import calc,sys; sys.exit(0 if calc.rate('v2')==0.25 else 1)\""
+    }
+  ],
+  "independence": "required",
+  "maxRepairs": 3
+}

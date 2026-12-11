@@ -1,0 +1,48 @@
+@import "./brand-tokens.css";
+
+/* The 404 room — paper, the display face, one door. Same language as the
+ * login door (login-door.css), none of its layout. */
+.lost-room {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  padding: 40px clamp(16px, 6vw, 72px) 48px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+.lost-room-bar { display: flex; align-items: center; padding: 0 0 36px; }
+.lost-room-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+.lost-room-brand img { width: 28px; height: 28px; object-fit: contain; }
+.lost-room-brand b {
+  font: 400 11px/1 var(--ui);
+  letter-spacing: .28em;
+  text-transform: uppercase;
+}
+.lost-room-body { max-width: 520px; margin: auto 0; }
+.lost-room-kicker {
+  margin: 0 0 6px;
+  font: 400 12px/1 var(--ui);
+  letter-spacing: .28em;
+  color: var(--sub);
+}
+.lost-room h1 {
+  margin: 0;
+  font: 400 clamp(56px, 9vw, 112px)/.84 var(--display);
+  letter-spacing: .03em;
+}
+.lost-room-path {
+  margin: 24px 0 0;
+  font: 400 15px/1.5 var(--ui);
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.lost-room-path code { color: var(--ink); font-family: var(--ui); }
+.lost-room-lead { margin: 10px 0 0; font: 400 16px/1.5 var(--sans); color: var(--sub); }
+.lost-room-door { display: inline-block; margin-top: 32px; }

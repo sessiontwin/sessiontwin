@@ -1,0 +1,54 @@
+name: stwin verify
+description: >-
+  The stwin done gate, run on the CI runner instead of the author's machine:
+  grades a pull request (or push) against the bar committed in its base, with
+  the base's test files put back first, and reports PASS, FAIL or INCONCLUSIVE
+  with a receipt. A pull request cannot weaken the bar or delete the test it
+  is graded by.
+author: SessionTwin
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  base:
+    description: >-
+      The commit whose committed bar grades the work. Default: the merge-base
+      with the target branch on pull_request, the commit before the push on
+      push. Required for other events.
+    required: false
+    default: ""
+  inconclusive:
+    description: >-
+      What an INCONCLUSIVE verdict (the check could not tell) does to the step:
+      "fail" (default) or "pass". It is reported as INCONCLUSIVE either way,
+      never as PASS.
+    required: false
+    default: "fail"
+  working-directory:
+    description: The repository checkout to grade. Default: the workspace.
+    required: false
+    default: ""
+
+outputs:
+  verdict:
+    description: PASS, FAIL, INCONCLUSIVE or NOT_CHECKED.
+    value: ${{ steps.verify.outputs.verdict }}
+  receipt:
+    description: Path of the receipt JSON on the runner.
+    value: ${{ steps.verify.outputs.receipt }}
+
+runs:
+  using: composite
+  steps:
+    # Node 22 is the only version the done gate is measured on.
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: "22"
+    - id: verify
+      shell: bash
+      env:
+        STWIN_BASE: ${{ inputs.base }}
+        STWIN_INCONCLUSIVE: ${{ inputs.inconclusive }}
+        STWIN_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      run: node "$GITHUB_ACTION_PATH/verify-pr.mjs"

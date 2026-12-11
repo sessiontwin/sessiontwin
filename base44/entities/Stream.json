@@ -1,0 +1,62 @@
+{
+  "name": "Stream",
+  "type": "object",
+  "title": "Stream",
+  "description": "One parallel workstream within a fleet parent mission — isolated branch, own participant, graded by its own contract slice.",
+  "properties": {
+    "fleet_id": {
+      "type": "string",
+      "description": "Parent mission id."
+    },
+    "stream_key": {
+      "type": "string",
+      "description": "Stable id within the fleet."
+    },
+    "goal": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "status": {
+      "type": "string",
+      "enum": ["pending", "running", "verifying", "completed", "quarantined", "failed"],
+      "default": "pending"
+    },
+    "path_prefix": {
+      "type": "string"
+    },
+    "branch": {
+      "type": "string"
+    },
+    "owner_email": {
+      "type": "string"
+    },
+    "workspace_id": {
+      "type": "string",
+      "description": "Owning workspace. Same limit as Mission.workspace_id: RLS has no join, so it cannot check that this is a workspace the caller belongs to. `rls.create` is therefore `false` and Streams are written by the fleet runtime under the service role."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Server-derived team-read ACL, never caller-supplied — it is the list `rls.read` trusts."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when member strip/heal is current."
+    }
+  },
+  "required": ["fleet_id", "stream_key", "goal"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.workspace_member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": {
+      "data.owner_email": "{{user.email}}"
+    }
+  }
+}

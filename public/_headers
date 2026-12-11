@@ -1,0 +1,62 @@
+# Cloudflare Pages _headers. Applies to static asset responses; the site gate in
+# functions/_middleware.js returns those responses through context.next(), so
+# the headers ride along on gated pages too.
+#
+# Paths excluded from the site gate in _routes.json bypass functions/_middleware.js,
+# so the noindex header it sets never reaches them. Set it here instead.
+/brand/*
+  X-Robots-Tag: noindex, nofollow
+
+/characters/*
+  X-Robots-Tag: noindex, nofollow
+
+/icons/*
+  X-Robots-Tag: noindex, nofollow
+
+/manifest.webmanifest
+  X-Robots-Tag: noindex, nofollow
+
+# Security headers (audit 2026-09-17, S9). One block, every path.
+#
+# script-src: 'self' plus exactly three hashed inline scripts —
+#   sha256-n0vh/RcFTDU6gJO92Q9gCNX0ux82gJc2tCLKaOD1mes=  the SPA-fallback boot bin/prepare.js injects into the landing
+#   sha256-r5SkvDtHfdRJl3degeAfCozxp1v/xUsCTXwTKUSnKgE=  the inline module in web/ledger.html (/web/ledger)
+#   sha256-FaLHqiR96fekjsYQjbQFCw0Fb2ywA+9rtV2VTI2J+Xo=  the site gate's hash keeper (functions/_middleware.js GATE_KEEPS_THE_HASH),
+#       graded by test/an-invite-link-signs-the-invitee-in.test.js
+# Both are recomputed from dist/ by test/security-headers.test.js, so a change
+# to either script goes red here instead of silently breaking the page. No
+# 'unsafe-inline' for scripts and never 'unsafe-eval'.
+#
+# style-src: 'unsafe-inline' is a measured necessity, not a shortcut — the
+# landing is one inline <style> block, the gate page and 404 carry their own,
+# and the SPA sets style="" attributes on ten elements at first paint.
+#
+# connect-src: the SPA talks to its Supabase project (auth, PostgREST and edge
+# functions, all on VITE_SUPABASE_URL's origin) and to mcp.sessiontwin.ai/health.
+# The Supabase origin is NOT in this file. It was `https://*.supabase.co` —
+# any project on the internet, so an injected script could post to a project
+# of its own (security audit 2026-11-13, SEC-36). The build knows the exact
+# project, so bin/prepare.js stamps that one origin into the `connect-src` of
+# dist/_headers (bin/deployed-csp.js), and a deploy build refuses a wildcard,
+# a scheme-only source, or a chunk calling a project the policy does not name.
+# This file is the safe default a build with no plane ships, and it names no
+# project ref: the production ref never enters tracked source.
+# Guarded by test/the-deployed-csp-names-the-plane-not-a-wildcard.test.js.
+# https://base44.app WAS listed here, for the SPA's own src/lib/connect.js
+# probing the superseded plane on /os — three requests per load, all failing.
+# The call is gone (connect() now refuses by name when Supabase is not
+# configured, and the SDK is no longer imported: `grep base44 dist/assets/*.js`
+# returns nothing), so the entry is gone with it. A CSP that allows an origin
+# nothing requests is a policy describing an intention, and this one describes
+# the app.
+# http://127.0.0.1:19234 is the companion on their Mac: /onboarding/setup's
+# default door (ConnectWorkspacePreview) probes /health and posts /connect
+# there. From 2026-09-17 to 2026-10-04 it was missing, so the browser refused
+# both calls and the door could only ever say "This Mac is not ready yet".
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-n0vh/RcFTDU6gJO92Q9gCNX0ux82gJc2tCLKaOD1mes=' 'sha256-r5SkvDtHfdRJl3degeAfCozxp1v/xUsCTXwTKUSnKgE=' 'sha256-FaLHqiR96fekjsYQjbQFCw0Fb2ywA+9rtV2VTI2J+Xo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://mcp.sessiontwin.ai http://127.0.0.1:19234; media-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()

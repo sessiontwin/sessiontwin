@@ -1,0 +1,31 @@
+Session Twin
+Copyright 2026 Session Twin
+
+This repository holds two licences, by directory, under one copyright holder.
+
+  GNU Affero General Public License, version 3 only (AGPL-3.0-only; see LICENSE):
+    everything not listed under Apache below: the office (src/, web/, public/,
+    index.html), the control plane (supabase/, base44/, functions/), mcp/,
+    scripts/, bin/, and
+    packages/morning   the worker; it bundles stwin as vendor/stwin-0.1.0.tgz,
+                       which keeps stwin's own Apache licence
+
+  Apache License, Version 2.0 (Apache-2.0; see each package's LICENSE):
+    packages/stwin     the stwin runtime and the sessiontwin-verify plugin
+                       (packages/stwin/plugin)
+    plugins/workforce  the Workforce plugin for Claude Code
+
+Each package carries its own LICENSE and NOTICE for the package it is
+published as.
+
+Third-party fonts are NOT under the licences above. Inter, Instrument Serif
+and JetBrains Mono keep their own licence (SIL Open Font License 1.1), listed
+per file in LICENSES/FONTS.md; the OFL text is in public/fonts/OFL.txt and
+web/fonts/OFL.txt.
+
+TRADEMARKS. No trademark licence is granted for the Session Twin name or
+marks. Character art, brand assets and animation files used by the hosted
+product are not part of this repository and no licence to them is granted.
+
+Contributions are accepted under the contributor licence agreement described
+in CONTRIBUTING.md.

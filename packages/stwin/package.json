@@ -1,0 +1,83 @@
+{
+  "name": "stwin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A reliability runtime for unattended AI work. The mission outlives the process, the model, and the claim.",
+  "keywords": [
+    "ai-agents",
+    "reliability",
+    "event-sourcing",
+    "recovery",
+    "verification",
+    "policy",
+    "claude-code",
+    "mcp"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "stwin": "bin/stwin.js"
+  },
+  "main": "./src/log.js",
+  "exports": {
+    ".": "./src/log.js",
+    "./package.json": "./package.json",
+    "./state": "./src/state.js",
+    "./policy": "./src/policy.js",
+    "./effects": "./src/effects.js",
+    "./verify": "./src/verify.js",
+    "./recover": "./src/recover.js",
+    "./brief": "./src/brief.js",
+    "./lifecycle": "./src/lifecycle.js",
+    "./budget": "./src/budget.js",
+    "./participant": "./src/participant.js",
+    "./supervise": "./src/supervise.js",
+    "./adapters": "./src/adapters.js",
+    "./graph": "./src/graph.js",
+    "./decisions": "./src/decisions.js",
+    "./review": "./src/review.js",
+    "./capability": "./src/capability.js",
+    "./decision-spec": "./src/decision-spec.js",
+    "./twin": "./src/twin.js",
+    "./precedent": "./src/precedent.js",
+    "./fleet/coordinator": "./src/fleet/coordinator.js",
+    "./fleet/parse-streams": "./src/fleet/parse-streams.js",
+    "./fleet/leases": "./src/fleet/leases.js",
+    "./fleet/worktree": "./src/fleet/worktree.js",
+    "./fleet/report": "./src/fleet/report.js",
+    "./backlog": "./src/backlog.js",
+    "./prefer-subscription-env": "./src/prefer-subscription-env.js",
+    "./participant-isolate": "./src/participant-isolate.js"
+  },
+  "files": [
+    "bin/",
+    "hooks/",
+    "src/",
+    "spec/",
+    "scripts/",
+    "test/helpers/worker.js",
+    "demo/",
+    "!demo/repo/",
+    "!demo/twin-repo/",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "STWIN_ALLOW_SAME_UID_PARTICIPANT=1 STWIN_PARTICIPANT_SAME_UID=1 node --test --test-timeout=300000 test/*.test.js test/attack/*.test.js test/fleet/*.test.js",
+    "demo": "node src/demo.js",
+    "demo:fast": "node src/demo.js --fast",
+    "night": "bash demo/unattended.sh",
+    "twin": "bash demo/twin.sh",
+    "product-check": "bash test/product-check.sh",
+    "demo:vacuous": "bash demo/failure.sh vacuous",
+    "demo:policy": "bash demo/failure.sh policy",
+    "ready-check": "bash test/ready-check.sh",
+    "live": "bash test/live.sh",
+    "chaos": "bash test/chaos.sh"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}

@@ -1,0 +1,7 @@
+# control: github-token
+# POSITIVE CONTROL for bin/check-tree-secrets.js. The value below is FAKE: random bytes
+# shaped like the real credential, generated 2026-09-17 by crypto.randomBytes, never
+# issued by anyone, valid nowhere. It exists so the scanner proves, on every run, that the
+# pattern named "github-token" still finds what it claims to find. If the scanner does not
+# report exactly this one match here, the instrument is broken and the run exits 2.
+GITHUB_TOKEN=ghp_G7QPqp7QstGBH2f0lyRGxGXvXpxVA244tmVE

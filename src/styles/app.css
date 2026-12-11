@@ -1,0 +1,96 @@
+/* Landing + runtime extras on top of shell tokens */
+.login-split {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  min-height: calc(100vh - 57px);
+}
+@media (max-width: 860px) {
+  .login-split { grid-template-columns: 1fr; }
+  .login-hero { display: none; }
+}
+.login-hero {
+  padding: 64px 48px;
+  /* Dark ink panel — light copy. (A light gradient + inherited pale text made
+     the side headline disappear.) */
+  background:
+    radial-gradient(ellipse at 30% 0%, color-mix(in oklch, var(--twin-accent) 35%, transparent), transparent 55%),
+    var(--twin-ink);
+  color: color-mix(in oklch, var(--background) 94%, transparent);
+  display: flex; flex-direction: column; justify-content: center;
+}
+.login-hero h2 {
+  font-family: var(--font-display); font-weight: 400; font-size: clamp(2rem, 4vw, 2.8rem);
+  letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.15;
+  color: var(--background);
+}
+.login-hero p {
+  color: color-mix(in oklch, var(--background) 72%, transparent);
+  max-width: 36ch; margin: 0; line-height: 1.6;
+}
+.login-hero strong { color: var(--background); }
+.login-panel {
+  display: flex; align-items: center; justify-content: center; padding: 40px 24px;
+}
+/* Login actions must stay high-contrast on the white card — disabled must not
+   disappear into the background (measured: magic-link / Google looked "missing"). */
+.login-panel .btn {
+  min-height: 44px;
+  opacity: 1;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.login-panel .btn-primary {
+  background: var(--twin-ink);
+  color: #fff;
+  border-color: var(--twin-ink);
+}
+.login-panel .btn:disabled,
+.login-panel .btn-primary:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.login-panel .btn:not(:disabled):hover { background: var(--muted); }
+.login-panel .btn-primary:not(:disabled):hover {
+  background: #2a2a2a;
+  color: #fff;
+}
+.landing {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 70% -10%, color-mix(in oklch, var(--twin-accent) 14%, transparent), transparent 50%),
+    linear-gradient(180deg, oklch(0.99 0.005 90), var(--background) 40%);
+}
+.landing-hero {
+  max-width: 720px; margin: 0 auto; padding: 72px 24px 56px; text-align: left;
+}
+.landing-hero .brand-hero {
+  font-family: var(--font-display); font-size: clamp(2.8rem, 7vw, 4.2rem);
+  font-weight: 400; letter-spacing: -0.03em; margin: 0 0 12px; line-height: 1.05;
+}
+.landing-hero h1 {
+  font-family: var(--font-sans); font-size: clamp(1.15rem, 2.4vw, 1.45rem);
+  font-weight: 500; margin: 0 0 14px; max-width: 28ch; letter-spacing: -0.01em;
+}
+.landing-hero .sub {
+  color: var(--muted-foreground); max-width: 42ch; margin: 0 0 28px; line-height: 1.55;
+}
+.cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.landing section {
+  max-width: 720px; margin: 0 auto; padding: 40px 24px;
+}
+.landing section h2 {
+  font-family: var(--font-display); font-weight: 400; font-size: 1.8rem;
+  margin: 0 0 10px; letter-spacing: -0.02em;
+}
+.landing footer {
+  max-width: 720px; margin: 0 auto; padding: 32px 24px 64px;
+  display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted-foreground); font-size: 13px;
+}
+.landing footer a { text-decoration: none; }
+.landing footer a:hover { color: var(--foreground); }
+.runtime-frame { max-width: 960px; margin: 0 auto; padding: 24px; }
+.runtime-frame .goal-box {
+  width: 100%; min-height: 100px; padding: 12px; border: 1px solid var(--border);
+  border-radius: 8px; font: inherit; resize: vertical; margin-bottom: 12px;
+}

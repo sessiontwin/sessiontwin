@@ -1,0 +1,36 @@
+{
+  "$comment": [
+    "What `npm test` (bin/test-here.mjs) needs beyond this checkout and node_modules, per test file.",
+    "A file listed here runs when its prerequisites are present and is reported by name as NOT_MEASURED, with the setup command, when they are not.",
+    "CI is unaffected: the `test` job runs `npm run test:ci`, which runs every file, siblings and deno installed (.github/workflows/ci.yml).",
+    "Listing a file here never hides it: `npm run test:all` and `npm run test:ci` run it regardless, and test/npm-test-names-what-it-could-not-measure.test.js refuses an entry naming a file that does not exist.",
+    "Measured 2026-10-24: as a non-root user with no ../stwin, no ../morning and no deno, exactly these files failed for that reason and no other (the department desks aside, which `npm test` no longer runs).",
+    "Measured 2026-10-25 (ruling R2): with every python* binary off PATH, the six unittest cases in test/a-verifier-key-needs-a-fixture-quartet.test.js failed and no other file changed; that file needs python.",
+    "Measured 2026-10-28 (A6): as a non-root user in a fresh HOME with no deno, the repeatability file failed 'title-case-lowers-the-rest-of-each-word (deno-test, genuine)' on 'deno: not found'. The fixtures are now graded in one file per set of runner prerequisites (test/harness/repeatability/grade.js GRADING_FILES), and the repeatability file checks that each is listed here with what its fixtures need.",
+    "Since 2026-10-30 morning and stwin are packages/morning and packages/stwin of this repository (bin/packages.mjs). `stwin` is present in every checkout; `morning` means its dependencies are installed (npm ci --prefix packages/morning). The 2026-10-24 line above describes the sibling layout it was measured on."
+  ],
+  "requires": {
+    "test/a-real-stranger-journey-lends-only-the-keychain-claude-reads.test.js": ["morning"],
+    "test/done-when-drift.test.js": ["morning"],
+    "test/every-title-a-founder-can-hire-names-a-roster-role.test.js": ["morning"],
+    "test/repeatability-fixtures-are-red-at-base-and-the-bar-guards-their-tests.test.js": ["morning"],
+    "test/repeatability-fixtures-that-run-under-deno.test.js": ["morning", "deno"],
+    "test/repeatability-fixtures-that-run-under-python.test.js": ["morning", "python"],
+    "test/the-department-grader-morning-runs-is-this-one.test.js": ["morning"],
+    "test/engineering-super-agent.test.js": ["stwin"],
+    "test/npm-test-is-a-test-run-to-stwin.test.js": ["stwin"],
+    "test/known-limits-cites-only-what-stwin-ships.test.js": ["stwin", "morning"],
+    "test/a-team-invite-does-not-say-the-user-belongs-to-another-company.test.js": ["deno"],
+    "test/the-live-proof-seeds-the-repository-it-needs.test.js": ["deno"],
+    "test/the-public-door-does-not-say-who-belongs-to-a-company.test.js": ["deno"],
+    "test/two-companies-cannot-reach-each-other-over-any-action.test.js": ["deno"],
+    "test/two-companies-cannot-reach-each-other-through-any-other-function.test.js": ["deno"],
+    "test/a-verifier-key-needs-a-fixture-quartet.test.js": ["python"],
+    "test/a-body-past-the-cap-is-refused-at-every-door.test.js": ["deno"],
+    "test/membership-is-an-account-not-an-address.test.js": ["deno"],
+    "test/no-credential-at-any-door-is-answered.test.js": ["deno"],
+    "test/a-downloaded-worker-names-the-plane-its-office-was-built-with.test.js": ["morning"],
+    "test/the-connect-page-says-why-the-worker-refuses.test.js": ["morning"],
+    "test/the-next-session-is-smarter-than-the-last.test.js": ["morning"]
+  }
+}

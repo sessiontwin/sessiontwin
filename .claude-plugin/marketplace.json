@@ -1,0 +1,27 @@
+{
+  "name": "sessiontwin",
+  "description": "SessionTwin plugins for Claude Code, from one repository: the sessiontwin-verify done gate and the Workforce roster.",
+  "owner": {
+    "name": "SessionTwin",
+    "url": "https://github.com/sessiontwin"
+  },
+  "plugins": [
+    {
+      "name": "sessiontwin-verify",
+      "source": "./packages/stwin/plugin",
+      "description": "Done gate for Claude Code. A Stop and SubagentStop hook refuses 'done' until the bar you committed (.stwin/done-when, or your detected test command) passes on a clean copy of the work, with committed tests put back first; after a bounded number of blocks it lets Claude stop and records the work as NOT done. Every verdict gets a hash-chained receipt in .stwin/receipts. A local MCP server reads and proposes the bar, runs the check, and reads receipts. It does not govern individual tool calls, and the verifier still runs your project's own code: see KNOWN-LIMITS.",
+      "version": "0.1.0",
+      "author": {
+        "name": "SessionTwin"
+      }
+    },
+    {
+      "name": "workforce",
+      "source": "./plugins/workforce",
+      "description": "64 company roles as Claude Code agents, plus a Stop hook that blocks a turn from ending while the project's tests fail, up to 3 times in a row.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "tags": ["agents", "roles", "company"]
+    }
+  ]
+}

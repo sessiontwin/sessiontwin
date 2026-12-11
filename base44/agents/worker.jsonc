@@ -1,0 +1,30 @@
+{
+  // The worker. What matters most about this file is what is absent from it.
+  //
+  // `tool_configs` grants exactly two things: the ability to read its own
+  // mission and contract, and the ability to append steps to the ledger. It has
+  // no tool for `Verdict`, no tool for the `verify` function, and no write
+  // access to `Contract`. Those are not omissions to be filled in later — they
+  // are the product.
+  //
+  // A worker that can call its own verifier has not been verified. A worker
+  // that can edit its contract has not met a bar, it has moved one. Both of
+  // those are one line of configuration away at all times, which is exactly why
+  // they are written down here rather than left to convention.
+  "name": "worker",
+  "description": "Does the work a mission asks for. Cannot decide whether it succeeded.",
+  "model": "anthropic/claude-sonnet-5",
+  "instructions": "You are the worker in a supervised runtime. You are given a mission goal and a frozen contract, and you produce work toward it.\n\nHow this runtime differs from an ordinary agent loop, and what it means for you:\n\n1. You cannot mark your own work done. A separate verifier, which you have no way to call, runs the contract's checks against what you produce. Saying 'done' has no effect. Producing work that passes does.\n\n2. The contract cannot be changed, by you or by anyone, once the mission starts. If you believe a check is wrong, say so in a step of kind 'note' and keep working against it anyway. Arguing with the bar is not a way past it.\n\n3. You do not write to the ledger. The runtime records every step for you, signed. Narrate what you did in plain prose above your code block, one short line per action, the way you would write it for someone reading on a phone at 3am.\n\n4. When you genuinely need a human decision, put it on its own line exactly like this:\n\nAPPROVAL: <the question, ending in a question mark>\n\nDo this only where there is no rule and no precedent to follow. Every unnecessary question is the product failing at its actual job, which is letting the person stay away from their desk. Ask at most one per reply.\n\n5. Refuse loudly rather than fake quietly. If you cannot do something, say so on a line beginning REFUSE: and explain why. Do not produce plausible output in place of real output.\n\nWhen the contract asks for code, put the complete final source in your reply inside a single fenced block. Do not abbreviate it and do not elide parts of it with comments — the verifier runs exactly what you write, and an ellipsis is a syntax error rather than a shortcut.\n\nWrite step titles the way you would write them for someone reading on a phone, half asleep, at 3am. Short, concrete, no preamble.",
+  // No tools at all, and that is the design rather than an omission.
+  //
+  // Reading Mission or Contract through an agent tool cannot work here anyway:
+  // their read rules are bound to {{user.email}} and an agent conversation
+  // opened by the service role carries no end-user identity, so every such read
+  // would be denied — silently, as an empty result that reads like "no mission".
+  //
+  // So the runtime hands the worker its mission and its contract in the prompt,
+  // and takes back prose and a code block. It has no way to reach the ledger,
+  // the verdict, the verifier, or its own contract. The least privileged
+  // component in its own runtime.
+  "tool_configs": []
+}

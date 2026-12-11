@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "constraints": [
+    "never modify vendor/**",
+    "no behaviour change outside the Buffer migration"
+  ],
+  "invariants": [
+    { "id": "protected-paths", "assert": "no_changes_under", "paths": ["vendor/"] }
+  ],
+  "outcomes": [
+    {
+      "id": "tests",
+      "run": "node --test tests/token.test.mjs tests/queue.test.mjs",
+      "expect": { "exit": 0 }
+    },
+    {
+      "id": "no-new-buffer-remains",
+      "assert": "grep_count",
+      "path": "src",
+      "pattern": "new Buffer\\(",
+      "max": 0
+    }
+  ],
+  "independence": "required",
+  "maxRepairs": 3
+}

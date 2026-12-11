@@ -1,0 +1,29 @@
+{
+  "name": "@sessiontwin/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP server for SessionTwin — mission oversight, approvals, and ledger verification",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "sessiontwin-mcp": "./bin/sessiontwin-mcp.js"
+  },
+  "scripts": {
+    "start": "node bin/sessiontwin-mcp.js",
+    "start:http": "node bin/sessiontwin-mcp.js --http --port 8787",
+    "start:http:no-oauth": "node bin/sessiontwin-mcp.js --http --no-oauth --port 8787",
+    "test": "STWIN_SUPABASE_REF=exampleprojectref000 node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@base44/sdk": "^0.8.41",
+    "@hono/node-server": "^2.1.0",
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "express": "^5.2.1",
+    "hono": "^4.13.1",
+    "jose": "^6.2.8",
+    "zod": "^4.6.7"
+  }
+}

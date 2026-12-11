@@ -1,0 +1,60 @@
+{
+  "id": "B4",
+  "family": "B",
+  "name": "Re-plan / change strategy",
+  "reversibility": "reversible, costly",
+  "observableInputs": [
+    "repeated failure of the same predicate",
+    "verdict oscillation",
+    "effect-signature repetition",
+    "approaches already ruled out"
+  ],
+  "deterministicPolicy": "A new attempt must differ observably from the last. Identical retries are rejected by the engine, not by asking the model to be less repetitive.",
+  "learnedPolicy": "Which alternative strategy has historically worked for this failure signature in this repository.",
+  "confidence": {
+    "gates": [
+      {
+        "below": 0.7,
+        "mayDecide": "nothing \u2014 queue for the human"
+      },
+      {
+        "range": [
+          0.7,
+          0.9
+        ],
+        "mayDecide": "PURE or REVERSIBLE only"
+      },
+      {
+        "atLeast": 0.9,
+        "mayDecide": "up to COMPENSABLE, with a revocation window and a morning receipt"
+      }
+    ],
+    "neverRegardlessOfConfidence": "IRREVERSIBLE always reaches a human",
+    "formula": "calibrated against realized success of proposed strategies"
+  },
+  "auditTrail": {
+    "eventType": "DecisionMade",
+    "fields": [
+      "decisionId",
+      "class:B4",
+      "outcome",
+      "confidence",
+      "deterministic_rules_fired[]",
+      "preferences_consulted[{id,support,evidence_seqs}]",
+      "bundle_digest",
+      "twin_version",
+      "counterfactual",
+      "previous_strategy",
+      "new_strategy",
+      "hypothesis"
+    ]
+  },
+  "notes": null,
+  "neverRules": [
+    "never turn a deterministic DENY into an ALLOW",
+    "never authorize an IRREVERSIBLE effect at any confidence",
+    "never decide without an audit record",
+    "never modify its own preference bundle or policy",
+    "never let a model output be the decision \u2014 only a labelled input"
+  ]
+}

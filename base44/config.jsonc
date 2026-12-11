@@ -1,0 +1,17 @@
+// Base44 project configuration.
+{
+  "name": "sessiontwin",
+
+  // Public hosting URL — not open registration. Signup is invite-only by default
+  // (INVITE_ONLY=1): strangers need a team invite or SignupInvite. Set
+  // SIGNUP_ADMIN_EMAILS to the founder email(s) who may manage the allowlist.
+  // Entity RLS is still scoped per workspace — public ≠ shared data.
+  "visibility": "public",
+
+  "site": {
+    // Vite + React SPA. `npm run build` / `bin/prepare.js` writes `./dist`
+    // (bundle + SPA shells for /login, /dashboard, …). Cloudflare Pages also
+    // publishes that folder to sessiontwin.ai on push to main.
+    "outputDirectory": "./dist"
+  }
+}

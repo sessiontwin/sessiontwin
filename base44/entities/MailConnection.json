@@ -1,0 +1,91 @@
+{
+  "name": "MailConnection",
+  "type": "object",
+  "title": "MailConnection",
+  "description": "Workspace-scoped Gmail link for the Email Agent. Refresh token encrypted at rest.",
+  "properties": {
+    "workspace_id": {
+      "type": "string",
+      "description": "Workspace that owns this connection."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Who connected Gmail. Denormalized for RLS."
+    },
+    "member_emails": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Workspace members at connect time."
+    },
+    "provider": {
+      "type": "string",
+      "enum": [
+        "gmail"
+      ],
+      "default": "gmail"
+    },
+    "auth_type": {
+      "type": "string",
+      "enum": [
+        "oauth_refresh"
+      ],
+      "default": "oauth_refresh"
+    },
+    "gmail_address": {
+      "type": "string",
+      "description": "Primary Gmail address resolved at connect time."
+    },
+    "token_ciphertext": {
+      "type": "string",
+      "description": "AES-GCM encrypted OAuth refresh token (base64)."
+    },
+    "token_iv": {
+      "type": "string",
+      "description": "IV for token_ciphertext (base64)."
+    },
+    "token_prefix": {
+      "type": "string",
+      "description": "Display prefix for the refresh token."
+    },
+    "granted_scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The scopes GOOGLE returned at consent, not the ones we asked for. Absent on every connection made before sending existed — and absent must mean cannot-send, because those were granted gmail.readonly alone. Defaulting a missing value to 'send is fine' would have handed every existing connection the power to write to customers on the deploy that added it."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "revoked"
+      ],
+      "default": "active"
+    },
+    "expired": {
+      "type": "boolean",
+      "description": "Set only from an UNAMBIGUOUS provider revocation (OAuth invalid_grant). Never from a bare 401: this platform returns rate limits as a 401 that blames the credential, and turning that into a permission verdict is how a transport failure becomes a lie about the founder's account."
+    },
+    "last_auth_error": {
+      "type": "string",
+      "description": "The provider's own words for why the credential stopped working, verbatim, plus when. Read by oauthCredentialExpired(). Written only where the truth is unambiguous."
+    },
+    "token_expires_at": {
+      "type": "string",
+      "description": "ISO instant this credential is known to expire. Absent means unknown, which is not the same as valid."
+    }
+  },
+  "required": [
+    "workspace_id",
+    "owner_email",
+    "provider"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

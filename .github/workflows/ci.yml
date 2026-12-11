@@ -1,0 +1,407 @@
+# Run the suite somewhere that is not this laptop.
+#
+# Until now the only workflow here deployed. The tests were green on one
+# machine, with one Node version, in one timezone, and nobody had ever seen them
+# run anywhere else — which is not evidence that they pass, it is evidence that
+# they pass here. The sibling project in this workspace had 520 green tests and
+# failed 22 of 23 CI jobs the first time it was asked to prove it.
+#
+# The matrix is deliberately unglamorous: two Node versions and two operating
+# systems, because the only dependency-free code in the world is code nobody has
+# run anywhere else.
+#
+# Node 18 is not in it. `engines` said `>=20` after this. The first CI run failed 23
+# of 69 tests there with `crypto is not defined` — the global landed unflagged in
+# Node 19. `engines` had claimed `>=18`, which was simply untrue, and ubuntu-22
+# passing had hidden it.
+#
+# The tempting fix was a `node:crypto` shim in the tests. That was refused: the
+# product's real targets are Deno and the browser, both of which have global
+# `crypto`, and a shim would mean the suite exercised a different implementation
+# from the one that ships. Correcting a false compatibility claim is not the same
+# as narrowing the gate — every check that ran before still runs, unchanged.
+#
+# 2026-08-20: it happened a second time, in the same shape. `engines` said `>=20`
+# and four tests failed on Node 20 with `ERR_UNKNOWN_FILE_EXTENSION ".ts"` — they
+# import the Supabase Edge modules under `supabase/functions/_shared/`, and
+# stripping types from a `.ts` import is Node 22+. Nobody saw it, because Actions
+# billing had lapsed on 2026-08-12 and no job had started since; the suite was
+# green on the one laptop again.
+#
+# The tempting fix was to compile or shim those imports for Node 20. Refused for
+# the same reason as the shim above: those files ship to Deno as `.ts`, and a
+# transpiled copy would mean the tests exercised something other than the code
+# that runs. `engines` now says `>=22` and this matrix follows it. The Node axis
+# is one version, not two, because the floor is real — the two operating systems
+# stay, and `test/an-engines-claim-is-not-a-wish.test.js` fails if this list and
+# `engines` ever disagree again.
+#
+# 2026-09-17: THE `test` JOB HAD BEEN RED BY DESIGN, WHICH IS TO SAY IT GATED
+# NOTHING. `npm test` exits 1 at HEAD on purpose — the three department desk
+# graders (listed in test/desk-graders.txt) grade artifacts that are ABSENT on
+# purpose so a department stays dispatchable (docs/content/BRIEF-CONTENT.md,
+# "The artifact path"). Measured: 3889 pass / 25 fail, all 25 in those three
+# files. A job that is always red is a job nobody reads, and the next real
+# regression lands in the same sea of 25. docs/open/DECISIONS-2026-09-06.md #4.
+#
+# So the `test` job now runs `npm run test:ci` — the same build, every file
+# EXCEPT the listed desks — and must be green. The desks run in their own
+# `desks` job below, marked continue-on-error and labelled with the state they
+# are expected to be in. No grader was weakened and no artifact was written;
+# On 2026-10-24 that whole-suite command moved, byte for byte, to
+# `npm run test:all` (desks included, red included); `npm test` is now a
+# stranger's first command (bin/test-here.mjs: runs what the machine can
+# measure and names the rest NOT_MEASURED). Neither is what a job here runs.
+# test/the-ci-gate-runs-everything-but-the-desks.test.js grades the split and
+# refuses a selection that would quietly fall back to running everything.
+#
+# NOT VERIFIED ON A RUNNER. Actions billing is dead; nothing here can dispatch
+# a job. Every job's shape is graded from its text by a test named beside it.
+name: ci
+
+on:
+  # Dispatch only until launch: nothing here runs on push, pull request or tag,
+  # so no Actions minutes are spent. Run it from the Actions tab.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ["22"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # PACKAGES. Suites in this job read packages/stwin and packages/morning.
+      # Until 2026-10-30 those were private sibling repositories this job
+      # checked out with the SESSION_TWIN secret and moved beside the checkout;
+      # they are part of this repository now (bin/packages.mjs), so the checkout
+      # above already holds them and no secret is needed.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node }}
+      # THE COMMENT THAT USED TO BE HERE WAS FALSE, AND IT COST THIS JOB EVERY
+      # RUN IT HAS EVER HAD.
+      #
+      # It said: "No `npm ci`: this project has no dependencies, and a lockfile
+      # install step that succeeds against an empty tree teaches nothing."
+      # package.json declares six runtime dependencies and two devDependencies,
+      # and every suite script here starts `node bin/prepare.js && ...` (then
+      # `npm test`; since 2026-10-24 that command is `npm run test:all`) —
+      # `bin/prepare.js` runs `npx vite build`, and `vite.config.js` imports
+      # `@vitejs/plugin-react`, which `npx` will not fetch. On a runner with no
+      # node_modules that build cannot resolve, so no suite script can reach
+      # the suite. `node bin/judge-check.js --local` says the same thing from the
+      # other side: "J5 the test suite runs in CI — 20 run(s) reported, 20
+      # completed run(s) inspected, none with the suite job(s) green".
+      #
+      # NOT VERIFIED ON A RUNNER. This was reasoned from package.json,
+      # vite.config.js and bin/prepare.js in a checkout that already has
+      # node_modules; nobody here can dispatch Actions. The first run after this
+      # lands is the measurement, and if it is still red the cause is written
+      # down above rather than guessed at again.
+      - run: npm ci
+      # morning's own dependencies (its vendored stwin): the files test/prerequisites.json
+      # marks `morning` import morning modules that import "stwin".
+      - run: npm ci --prefix packages/morning --ignore-scripts --no-audit --no-fund
+      # `test/the-live-proof-seeds-the-repository-it-needs.test.js` drives the
+      # live harness's dry run under deno (the fake plane, no tokens, no
+      # `claude`), and it fails loudly rather than skipping when deno is
+      # absent — the supabase-unit job below records why that is the right
+      # design. Same pinned major as every other job here.
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      # NOT `npm test` and NOT `npm run test:all`. See the 2026-09-17 header:
+      # the whole suite (then `npm test`, now `test:all`) is red at HEAD by
+      # design, so it gated nothing; and `npm test` now skips by name what a
+      # machine lacks, which a gate must never do. `test:ci` is prepare + every test file
+      # except the desks in test/desk-graders.txt, and it must be green.
+      - run: npm run test:ci
+
+  # THE DESKS. Red on purpose, and said so out loud.
+  #
+  # The department graders grade documents at paths that must be absent
+  # at HEAD (docs/content/BRIEF-CONTENT.md, "The artifact path"): a compliant
+  # sample at the declared path would make the department's own done-when TRUE
+  # before any mission ran, which is the repaired defect from commit 290703c.
+  # So this job is EXPECTED to fail while the desks are empty, and a green run
+  # is the alarm, not the all-clear: it means an artifact landed at a declared
+  # path and that department cannot be dispatched until bin/retire-artifact.js
+  # moves it out. `continue-on-error` keeps this red from failing the workflow
+  # run; it does not make the job green, and it must not — a green no-op would
+  # be indistinguishable from an occupied desk in the Actions list.
+  #
+  # KNOWN INTERACTION, REPORTED NOT PATCHED (rule 5): `bin/judge-check.js` J5
+  # counts every job whose steps match `npm run test…` as a suite job and asks
+  # for a run in which EVERY suite job concluded success. This job matches and
+  # is red by design, so as long as a desk is empty J5 cannot read ci.yml as
+  # green — unless GitHub reports a continue-on-error job's conclusion as
+  # success, which nobody here can measure without a runner. The checker
+  # should skip jobs declared continue-on-error, or read the run's conclusion;
+  # that edit is the judge's file, not this one's.
+  desks:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      # The same build `npm test` does before the graders run (rule 8: run the
+      # gate, not something that resembles it), and the install that build
+      # needs — see the `test` job's own note on `npm ci`.
+      - run: npm ci
+      - name: what a red and a green mean here
+        run: |
+          echo "This job runs only the department desk graders in test/desk-graders.txt."
+          echo "It is expected red while the desks are empty; a green here means a desk is occupied"
+          echo "and the department cannot be dispatched until it is retired (bin/retire-artifact.js)."
+      - id: desks
+        run: npm run test:desks
+      - name: name the state that happened
+        if: ${{ always() }}
+        run: |
+          if [ "${{ steps.desks.outcome }}" = "success" ]; then
+            echo "::warning::DESKS GREEN — an artifact exists at a declared desk path. That department cannot be dispatched until it is retired. This is not the all-clear."
+          else
+            echo "desks red — expected red while the desks are empty; a green here means a desk is occupied and the department cannot be dispatched until it is retired."
+          fi
+
+  e2e:
+    # The real backend functions, run against a fake that reproduces the
+    # documented platform contract. It catches the wiring the unit tests cannot
+    # see — it is how the approval deadlock and the unreleased lease were found.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      # The per-function `shared/` copies are generated, not committed — one
+      # source of truth in `base44/shared/`. Without this the harness imports a
+      # file that exists only on a machine where `npm test` has already run,
+      # which is exactly the kind of works-here failure this job is for.
+      #
+      # Same install for the same reason as the `test` job above: `prepare.js`
+      # ends in `npx vite build` and `vite.config.js` imports
+      # `@vitejs/plugin-react`. This job carried the identical defect.
+      - run: npm ci
+      - run: node bin/prepare.js
+      - run: deno run -A test/harness/run.js
+      # THE DEPLOYED PLANE, which this job did not touch until 2026-09-06.
+      # The line above drives `base44/functions/*` — the plane this product
+      # LEFT. The Supabase edge functions that actually serve customers had
+      # no end-to-end coverage in CI at all: two harnesses existed for them
+      # and nothing unattended ran either one. The cost was measured, not
+      # supposed — `supabase-plane/os-run.js` had been red since
+      # `_shared/employee-grant.ts` was created, asserting a step count of 2
+      # against a real 3, and no one could have known.
+      #
+      # The nine base44 harnesses stay hand-only deliberately: spending CI
+      # minutes gating the plane the product left is not worth it. That
+      # decision is pinned in test/a-harness-nobody-runs-is-not-a-gate.js.
+      - run: deno run -A test/harness/supabase-plane/run.js
+      - run: deno run -A test/harness/supabase-plane/os-run.js
+
+  browser:
+    # Six test files mention browser-harness: five real browser-harness suites
+    # and one test that grades the workflow shape. The script selects only on
+    # the import statement to avoid selecting the test file itself
+    # (test/a-workflow-nobody-runs-is-not-a-gate.test.js grades this).
+    # playwright (pinned exactly) is in devDependencies, so `npm ci` installs it in every
+    # job. Installed with chromium at job startup for the browser suites.
+    # The suites themselves have headers explaining why playwright must be
+    # present: "Install playwright (the version package.json pins) + chromium by hand (never inside this
+    # test)". This job is the "by hand" path for CI; on a laptop, use
+    # `npm run test:browser` after `npx playwright install --with-deps chromium`.
+    # When playwright or chromium is absent, the suite throws HARNESS FAILURE
+    # rather than silently skipping — a missing guarantee is worse than a loud
+    # failure.
+    #
+    # NOT VERIFIED ON A RUNNER. Actions billing is blocked (founder item F1),
+    # so this job has never run. The `test:browser` script derives its file list
+    # by grep, so it stays synchronized with the actual browser-harness suites
+    # (test/a-workflow-nobody-runs-is-not-a-gate.test.js grades this).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run test:browser
+
+  claims:
+    permissions:
+      contents: read
+      actions: read
+    # Prose is code. This job fails if a judge-facing surface makes a claim the
+    # product cannot trace to an event — the check that caught "one real
+    # overnight run" sitting in a shipped file.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      # J5 asks the platform whether the suite ran green; without a token the
+      # job cannot see it and reports UNVERIFIED (exit 2). The remedy named in
+      # bin/judge-check.js's own J5 note.
+      - run: node bin/judge-check.js --local
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The tree scan: zero dependencies, no network, 1.2 s measured, and it
+      # carries a positive control per pattern that must fire before "clean" is
+      # printed. First link of `npm run check` since 2026-09-17 and, until now,
+      # reached by no runner. No install needed — it reads tracked files and,
+      # when present, dist/ (absent in this job, which the script tolerates).
+      - run: npm run check:tree-secrets
+
+  # Tip of truth control plane is Supabase Edge (the project in
+  # vars.SUPABASE_PROJECT_REF), not Base44.
+  # These tests are dependency-free source/unit checks under supabase/test/.
+  supabase-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # PACKAGES. Suites in this job read packages/stwin and packages/morning,
+      # which fail by design when absent (a comparison that skips itself
+      # measured nothing). Until 2026-10-30 they were private sibling
+      # repositories checked out here with the SESSION_TWIN secret; they are
+      # part of this checkout now (bin/packages.mjs), so no secret is needed.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      # SEVERAL OF THESE SUITES SPAWN `deno`, AND THIS JOB NEVER INSTALLED IT.
+      #
+      # `the-edge-functions-type-check` and `a-cited-head-that-disagrees` shell
+      # out to the Deno toolchain, and the probe in supabase/test/lib/ drives the
+      # real handlers through it. Without the binary they do not skip — they fail
+      # loudly and correctly ("deno is present, or this file proves nothing and
+      # says so"), which is the right design and also meant this job was red on
+      # every push since it was written. A job that has never been green gates
+      # nothing. Verified locally by running the two suites with deno absent from
+      # PATH: both red; with it present, the whole file is 0 fail.
+      #
+      # The e2e job below has had this step all along; this one was simply
+      # missed.
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      # TWO MORE THINGS THIS JOB NEVER INSTALLED (2026-09-17, read from the
+      # suite's own imports and spawns, NOT VERIFIED ON A RUNNER):
+      #
+      #   · `supabase/scripts/export-buyer-pack.mjs` imports
+      #     `@supabase/supabase-js`, and eight suites import that script or the
+      #     package. Without node_modules those are ERR_MODULE_NOT_FOUND before a
+      #     single assertion runs.
+      #   · `a-live-cluster-proves-what-source-shape-cannot` spawns
+      #     `npm run check:migrations`, which needs initdb/pg_ctl/psql on PATH.
+      #     Without them it reports NOT_MEASURED — honest, and still four SQL
+      #     matrices nobody ran. ubuntu-latest ships PostgreSQL 16 off PATH, the
+      #     same line the `migrations` job below already uses.
+      - run: npm ci
+      - run: npm ci --prefix packages/morning --ignore-scripts --no-audit --no-fund
+      - name: Put PostgreSQL binaries on PATH
+        run: echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Supabase Edge unit + wiring
+        run: node --test supabase/test/*.test.mjs
+
+  # EVERY MIGRATION, APPLIED FROM EMPTY, BY SOMETHING THAT IS NOT PRODUCTION.
+  #
+  # `scripts/migrations-apply-check.sh` was written on 2026-08-22 with its reason
+  # in its own header — "no migration in this repo had ever been executed by
+  # anything but the production database; `supabase db push` was the first and
+  # only reader" — and then nothing ran it. Not `npm run check`, not any workflow,
+  # not any other script. It stayed true for two more days and three more
+  # migrations. A gate nobody runs is a gate that does not exist.
+  #
+  # ubuntu-latest ships PostgreSQL, so this needs no service container: the
+  # script starts its own throwaway cluster on a temp dir, applies every
+  # migration in order, and then proves the guarantees that live in the DATABASE
+  # rather than in an Edge check — the claim cap of 3, the fleet exemption, the
+  # dedupe unique violation — so they hold even if a check is refactored away.
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Put PostgreSQL binaries on PATH
+        run: echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Apply every migration to a throwaway cluster
+        run: ./scripts/migrations-apply-check.sh
+
+  # THE WHOLE LOOP ON ONE MACHINE, WITH NOTHING DEPLOYED — and, until
+  # 2026-09-17, on no machine that was not a laptop. `scripts/local-plane-check.sh`
+  # is the decider for acceptance criterion 7 (its own header says so); it runs
+  # the migration gate above IN FULL and then the real edge handlers against
+  # that cluster through deno. It was a link of `npm run check` and reached by
+  # no workflow. Measured here as a non-root user on Linux: ~1 minute, exit 0,
+  # 61 migrations.
+  #
+  # NON-ROOT, deliberately: initdb refuses to run as root, so this gate cannot
+  # run in a root shell — the runner's `runner` user is fine, a `sudo` shell is
+  # not. It needs deno, node, psql and shasum; ubuntu-latest has all four once
+  # PostgreSQL's bin is on PATH. No node_modules: the chain imports nothing
+  # from them (its one remote import is remapped to a local file by
+  # scripts/local-plane/deno.json). NOT VERIFIED ON A RUNNER.
+  local-plane:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # PACKAGES. Suites in this job read packages/stwin and packages/morning,
+      # which fail by design when absent (a comparison that skips itself
+      # measured nothing). Until 2026-10-30 they were private sibling
+      # repositories checked out here with the SESSION_TWIN secret; they are
+      # part of this checkout now (bin/packages.mjs), so no secret is needed.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - name: Put PostgreSQL binaries on PATH
+        run: echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: The chain, on the real handlers, against a throwaway cluster
+        run: npm run check:local-plane
+
+  # Live smoke hits the founder project. Never on PR/push — secrets + quota.
+  # Dispatch manually after setting SUPABASE_URL, SUPABASE_ANON_KEY,
+  # SUPABASE_SERVICE_ROLE_KEY, and ensuring ~/.morning seed is not required
+  # (live-smoke.mjs currently reads the operator seed file — use a runner
+  # with that file only on a self-hosted/founder machine, or extend the script).
+  # Until then this job documents the gate and fails closed without secrets.
+  supabase-live-smoke:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Gate — require Supabase secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          missing=0
+          for k in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY; do
+            if [ -z "${!k}" ]; then echo "missing secret: $k"; missing=1; fi
+          done
+          if [ "$missing" = 1 ]; then
+            echo "Live-smoke is a manual gate — set repo secrets, then re-dispatch."
+            echo "CI does not run live-smoke on push/PR (tip trust + quota)."
+            exit 1
+          fi
+          echo "Secrets present — live-smoke still needs operator seed token_file;"
+          echo "run locally: node supabase/scripts/live-smoke.mjs"
+          exit 0

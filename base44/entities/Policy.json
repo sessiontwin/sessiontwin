@@ -1,0 +1,69 @@
+{
+  "name": "Policy",
+  "type": "object",
+  "title": "Policy",
+  "description": "A rule the founder writes so the company does not have to ask them the same question twice — and, in this version, only ever in the direction of asking MORE. Every kind in base44/shared/policy.js adds an escalation or refuses to start; none removes one, because a stored rule that answers their questions while the user is asleep is how a system manufactures consent, and §21's 'never manufacture PASS' would then be enforced everywhere except where the user wrote down a shortcut. A permission policy needs a bounded pre-authorization with a scope, an expiry and a ledger entry — the runtime has one (stwin preauth --covers) and this layer does not yet. Like every other entity here the row rules are false for write: the founder reaches this through the workspace handler, which authorizes them first; a Super Agent is a program with a scoped credential and must never reach the store directly.",
+  "required": [
+    "workspace_id",
+    "owner_email",
+    "kind"
+  ],
+  "properties": {
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The one tenant this rule belongs to. Set from the live Workspace row by the handler, never from the caller."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised for RLS, exactly as Objective does it — the rule language has no join to Workspace."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the workspace's live members, so a teammate can read the rule they are also governed by."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when membership denormalisation is current."
+    },
+    "kind": {
+      "type": "string",
+      "description": "One of POLICY_KIND_NAMES. A closed vocabulary for the same reason done_when is one: a policy the company cannot evaluate is a wish, and a wish that looks like a rule is worse than no rule."
+    },
+    "params": {
+      "type": "object",
+      "description": "The typed bag this kind needs — a department id, a repository name, a number of attempts. Never free text, and never anything a process reads back as something to run."
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 400,
+      "description": "Why the user wrote it, in their words. Shown when the policy fires, because 'policy cap_attempts' is a token and the user wrote a reason."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "retired"],
+      "description": "Retired rather than deleted: a company that stopped enforcing a rule on a date is a fact about the company, and a deleted row cannot say when it stopped."
+    },
+    "created_by": {
+      "type": "string",
+      "description": "The founder who wrote it. Provenance is required of memory (§22) and a policy is memory that binds."
+    },
+    "retired_at": {
+      "type": "string",
+      "description": "When it stopped applying, if it did."
+    }
+  },
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.workspace_member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

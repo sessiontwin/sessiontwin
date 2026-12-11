@@ -1,0 +1,110 @@
+/* Characters — Clear-line PNG portraits + Rive/SVG fallback */
+/* This redeclares --text-faint on `.character` itself, which shadows the
+ * `.os-cursor { --text-faint: var(--faint); }` fix (os-cursor.css) for every
+ * `.char-state` (9px) label. oklch(0.65 0.01 270) ~= rgb(141,143,149):
+ * 2.79:1 on the paper (#f3eee3) and 3.23:1 on white — both fail the 4.5:1
+ * floor for small text. #6b645c (the shared --mute) is 5.04:1 / 5.83:1. */
+.character{--text-faint:#6b645c}
+
+.character{position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;transition:transform .35s cubic-bezier(.34,1.3,.64,1)}
+.character:hover{transform:scale(1.06) translateY(-4px)}
+.char-stage{
+  position:relative;display:flex;align-items:flex-end;justify-content:center;
+  overflow:visible;width:82px;height:114px;
+}
+.character.size-sm .char-stage{width:56px;height:78px}
+.character.size-md .char-stage{width:82px;height:114px}
+.character.size-lg .char-stage{width:108px;height:150px}
+.char-canvas{
+  position:absolute;left:0;top:0;width:100%;height:100%;
+  display:block;pointer-events:none;opacity:0;z-index:2;
+  transition:opacity .2s ease;
+}
+.character.use-rive .char-canvas{opacity:1}
+.character.use-rive .char-svg-fallback{opacity:0;pointer-events:none;display:none}
+.char-portrait{
+  width:100%;height:100%;object-fit:cover;object-position:center 20%;
+  display:block;pointer-events:none;position:relative;z-index:2;
+  filter:drop-shadow(0 6px 16px rgba(0,0,0,.12));
+}
+.character.use-portrait .char-stage{overflow:hidden}
+.character.use-portrait .char-canvas,
+.character.use-portrait .char-svg-fallback{display:none}
+.character.use-portrait .char-portrait{animation:charBreathe 4.2s ease-in-out infinite}
+.character.use-portrait.act-typing .char-portrait,
+.character.use-portrait.act-focused .char-portrait{animation:charType 1.5s ease-in-out infinite}
+.character.use-portrait.act-reading .char-portrait{animation:charRead 3.2s ease-in-out infinite}
+.character.use-portrait.act-looking-founder .char-portrait{animation:lookUp 2.8s ease-in-out infinite}
+.character.use-portrait.act-walking .char-portrait{animation:charWalk .5s ease-in-out infinite}
+.character.use-portrait.act-relaxed .char-portrait{animation:charRelaxed 5.5s ease-in-out infinite}
+/* Per-person hue so the Avatar Creator mesh reads as distinct people */
+.character.use-rive.tint-0 .char-canvas{filter:none}
+.character.use-rive.tint-1 .char-canvas{filter:hue-rotate(28deg) saturate(1.12)}
+.character.use-rive.tint-2 .char-canvas{filter:hue-rotate(55deg) saturate(1.15)}
+.character.use-rive.tint-3 .char-canvas{filter:hue-rotate(85deg) saturate(1.1)}
+.character.use-rive.tint-4 .char-canvas{filter:hue-rotate(125deg) saturate(1.12)}
+.character.use-rive.tint-5 .char-canvas{filter:hue-rotate(160deg) saturate(1.1)}
+.character.use-rive.tint-6 .char-canvas{filter:hue-rotate(195deg) saturate(1.15)}
+.character.use-rive.tint-7 .char-canvas{filter:hue-rotate(230deg) saturate(1.12)}
+.character.use-rive.tint-8 .char-canvas{filter:hue-rotate(265deg) saturate(1.1)}
+.character.use-rive.tint-9 .char-canvas{filter:hue-rotate(300deg) saturate(1.15)}
+.character.use-rive.tint-10 .char-canvas{filter:hue-rotate(330deg) saturate(1.08)}
+.character.use-rive.tint-11 .char-canvas{filter:hue-rotate(15deg) saturate(1.2) brightness(1.05)}
+.char-svg-fallback{width:100%;height:100%;position:relative;z-index:1;transition:opacity .2s ease}
+.char-svg-fallback .char-svg{width:100%;height:100%}
+.char-glow{position:absolute;top:2%;left:50%;transform:translateX(-50%);width:85%;height:65%;border-radius:50%;pointer-events:none;opacity:0;z-index:0}
+.character.glow-healthy .char-glow{background:radial-gradient(circle,color-mix(in oklch,var(--twin-accent) 22%,transparent),transparent 70%);opacity:1;animation:charGlow 3.5s ease-in-out infinite}
+.character.glow-idle .char-glow{background:radial-gradient(circle,rgba(120,120,115,.12),transparent 70%);opacity:.55}
+.character.glow-blocked .char-glow{background:radial-gradient(circle,rgba(255,149,0,.24),transparent 70%);opacity:1;animation:charGlow 2.4s ease-in-out infinite}
+.character.glow-critical .char-glow{background:radial-gradient(circle,rgba(255,59,48,.22),transparent 70%);opacity:1;animation:charGlow 1.9s ease-in-out infinite}
+@keyframes charGlow{0%,100%{transform:translateX(-50%) scale(1);opacity:.6}50%{transform:translateX(-50%) scale(1.12);opacity:1}}
+.char-svg{display:block;overflow:visible;filter:drop-shadow(0 6px 16px rgba(0,0,0,.1))}
+.char-shadow{animation:shadowPulse 4s ease-in-out infinite}
+@keyframes shadowPulse{0%,100%{opacity:.85;transform:scaleX(1)}50%{opacity:.55;transform:scaleX(.92)}}
+.char-rig{transform-origin:40px 58px}
+.char-body{transform-origin:40px 72px}
+.char-head-group{transform-origin:40px 46px}
+.char-rig,.char-body{animation:charBreathe 4.2s ease-in-out infinite}
+@keyframes charBreathe{0%,100%{transform:scale(1) translateY(0)}50%{transform:scale(1.02,1.015) translateY(-1.5px)}}
+.char-lid{animation:charBlink 5.2s ease infinite;transform-origin:center top}
+@keyframes charBlink{0%,42%,44%,100%{transform:scaleY(0)}43%{transform:scaleY(1.05)}}
+.char-pupils{transition:transform .45s cubic-bezier(.34,1.2,.64,1)}
+.character.act-idle .char-pupils,.character.act-relaxed .char-pupils{animation:eyeDart 7s ease-in-out infinite}
+@keyframes eyeDart{0%,35%,100%{transform:translate(0,0)}40%{transform:translate(2px,-1px)}48%{transform:translate(-2px,1px)}55%{transform:translate(1px,0)}}
+.character.act-idle .char-head-group,.character.act-relaxed .char-head-group{animation:headTilt 6s ease-in-out infinite}
+@keyframes headTilt{0%,100%{transform:rotate(0deg)}50%{transform:rotate(2deg)}}
+.character.act-looking-founder .char-rig{animation:lookUp 2.8s ease-in-out infinite}
+.character.act-looking-founder .char-head-group{animation:headLookUp 2.8s ease-in-out infinite}
+@keyframes lookUp{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes headLookUp{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-6deg)}}
+.character.act-looking-founder .char-pupils{transform:translateY(-5px)!important;animation:none}
+.character.act-looking-founder .char-brow{transform:translateY(-2px)}
+.character.act-waiting .char-pupils{transform:translateX(-3px);animation:eyeWorry 2s ease-in-out infinite}
+@keyframes eyeWorry{0%,100%{transform:translateX(-3px)}50%{transform:translateX(-1px) translateY(1px)}}
+.character.act-reading .char-rig{animation:charRead 3.2s ease-in-out infinite}
+.character.act-reading .char-head-group{animation:headRead 3.2s ease-in-out infinite}
+@keyframes charRead{0%,100%{transform:translateY(0)}50%{transform:translateY(1px)}}
+@keyframes headRead{0%,100%{transform:rotate(0deg)}50%{transform:rotate(5deg) translateY(2px)}}
+.character.act-typing .char-rig,.character.act-focused .char-rig{animation:charType 1.5s ease-in-out infinite}
+@keyframes charType{0%,100%{transform:scale(1,1) translateY(0)}50%{transform:scale(1.01,.98) translateY(2px)}}
+.character.act-typing .char-arm-r,.character.act-focused .char-arm-r{animation:none}
+.character.act-walking .char-rig{animation:charWalk .5s ease-in-out infinite}
+@keyframes charWalk{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-5px) scale(1.04,.96)}}
+.character.act-relaxed .char-rig{animation:charRelaxed 5.5s ease-in-out infinite}
+@keyframes charRelaxed{0%,100%{transform:rotate(0deg) scale(1)}50%{transform:rotate(1.5deg) scale(1.01)}}
+.char-prop{opacity:0;transition:opacity .35s}
+.character.act-typing .char-prop-keyboard,.character.act-focused .char-prop-keyboard{opacity:1}
+.character.act-reading .char-prop-doc{opacity:1}
+.character.act-looking-founder .char-prop-signal{opacity:1;animation:signalPulse 1.6s ease-in-out infinite}
+@keyframes signalPulse{0%,100%{transform:scale(1);opacity:.7}50%{transform:scale(1.15);opacity:1}}
+.char-name{font-size:10px;font-weight:600;text-align:center;margin-top:4px;white-space:nowrap;position:relative;z-index:1}
+.char-state{font-size:9px;color:var(--text-faint);text-align:center;max-width:84px;line-height:1.25;margin-top:1px;position:relative;z-index:1}
+.roster-row .character{flex-shrink:0}
+.roster-row .char-name,.roster-row .char-state{display:none}
+
+.character.size-sm .char-svg{width:56px;height:78px}
+.character.size-md .char-svg{width:82px;height:114px}
+.character.size-lg .char-svg{width:108px;height:150px}
+.character.size-sm .char-canvas{width:56px;height:78px}
+.character.size-md .char-canvas{width:82px;height:114px}
+.character.size-lg .char-canvas{width:108px;height:150px}

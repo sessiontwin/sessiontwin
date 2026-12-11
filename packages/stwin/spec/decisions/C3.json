@@ -1,0 +1,58 @@
+{
+  "id": "C3",
+  "family": "C",
+  "name": "Reduce scope / accept partial",
+  "reversibility": "reversible via a follow-on mission",
+  "observableInputs": [
+    "which predicates are unmet",
+    "whether unmet predicates are independent of the met ones",
+    "owner's history of accepting partial work"
+  ],
+  "deterministicPolicy": "Never silently. Reducing scope amends the contract, which is a new versioned contract recorded as a decision \u2014 the original is never edited.",
+  "learnedPolicy": "Which predicates this owner treats as optional in practice.",
+  "confidence": {
+    "gates": [
+      {
+        "below": 0.7,
+        "mayDecide": "nothing \u2014 queue for the human"
+      },
+      {
+        "range": [
+          0.7,
+          0.9
+        ],
+        "mayDecide": "PURE or REVERSIBLE only"
+      },
+      {
+        "atLeast": 0.9,
+        "mayDecide": "up to COMPENSABLE, with a revocation window and a morning receipt"
+      }
+    ],
+    "neverRegardlessOfConfidence": "IRREVERSIBLE always reaches a human",
+    "formula": "as A1, and requires the dropped predicates to be named in the morning report"
+  },
+  "auditTrail": {
+    "eventType": "DecisionMade",
+    "fields": [
+      "decisionId",
+      "class:C3",
+      "outcome",
+      "confidence",
+      "deterministic_rules_fired[]",
+      "preferences_consulted[{id,support,evidence_seqs}]",
+      "bundle_digest",
+      "twin_version",
+      "counterfactual",
+      "dropped_predicates[]",
+      "new_contract_digest"
+    ]
+  },
+  "notes": null,
+  "neverRules": [
+    "never turn a deterministic DENY into an ALLOW",
+    "never authorize an IRREVERSIBLE effect at any confidence",
+    "never decide without an audit record",
+    "never modify its own preference bundle or policy",
+    "never let a model output be the decision \u2014 only a labelled input"
+  ]
+}

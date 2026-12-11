@@ -1,0 +1,101 @@
+{
+  "name": "Agent",
+  "type": "object",
+  "title": "Agent",
+  "description": "Intentionally hired AI employee — identity and intent only. Activity, health, and trust remain derived from Runtime missions.",
+  "properties": {
+    "workspace_id": { "type": "string" },
+    "owner_email": { "type": "string", "description": "Denormalized for RLS." },
+    "member_emails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "role_title": { "type": "string", "maxLength": 120 },
+    "department_id": { "type": "string" },
+    "executor_uri": {
+      "type": "string",
+      "description": "Tool/executor this hire uses for work, e.g. cli://claude-code or agent://worker. Not the Execution Worker."
+    },
+    "environment_id": {
+      "type": "string",
+      "description": "Optional FK to Environment (Execution Worker) where this employee runs. Employee ≠ Worker ≠ Tool."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "paused", "archived"],
+      "default": "active"
+    },
+    "hire_phase": {
+      "type": "string",
+      "enum": ["pending", "chartered", "ready", "failed"],
+      "description": "Saga marker for crash-safe hire. Only ready hires appear on the team."
+    },
+    "charter_mission_id": {
+      "type": "string",
+      "description": "Charter Mission id once created during hire."
+    },
+    "first_mission_id": {
+      "type": "string",
+      "description": "Auto-dispatched first Runtime mission (agent://worker hires)."
+    },
+    "hire_request_id": {
+      "type": "string",
+      "description": "Optional client idempotency key for hire retries."
+    },
+    "auto_dispatch": {
+      "type": "boolean",
+      "description": "Whether hire should auto-dispatch first work. Persisted so reconcile cannot invent true for charter-only worker hires."
+    },
+    "hired_by": {
+      "type": "string",
+      "description": "Acting user who ran hire_agent. RLS owner_email remains the workspace owner."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when membership denormalization is current."
+    },
+    "primary_mission_goal": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "Intent from hire — what they own."
+    },
+    "repo": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "owner/name this employee is bound to for machine missions. Set at hire; Super Agent reuses it on delegate."
+    },
+    "code_context": {
+      "type": "object",
+      "description": "Standing CODE CONTEXT from hire/formation/repo observation. Worker prompt reads the same shape from Steps; this is the hire-time copy."
+    },
+    "autonomy_level": {
+      "type": "string",
+      "enum": ["guided", "balanced", "high"],
+      "default": "balanced"
+    },
+    "outcome_owner": {
+      "type": "boolean",
+      "default": false,
+      "description": "Model C: true when this hire is a department Outcome Owner (lead). Default false — not every hire is a Super Agent."
+    },
+    "leads_department_id": {
+      "type": "string",
+      "description": "Department this Agent leads when outcome_owner is true. Must match department_id. Null when not a lead. At most one ready lead per department per workspace."
+    },
+    "hired_at": { "type": "string", "format": "date-time" }
+  },
+  "required": ["workspace_id", "owner_email", "display_name", "department_id", "executor_uri"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

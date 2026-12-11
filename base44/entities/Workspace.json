@@ -1,0 +1,147 @@
+{
+  "name": "Workspace",
+  "type": "object",
+  "title": "Workspace",
+  "description": "A Slack-like space: one subscription, shared missions, separated from other teams.",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Display name — e.g. Acme Engineering"
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 48,
+      "description": "URL-safe id for switching workspaces"
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Who created this workspace and owns billing."
+    },
+    "member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Everyone who can see this workspace's missions. Denormalized for RLS."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "default": 0,
+      "description": "Bumped on invite/remove. Agents/Missions/Approvals heal until their acl_epoch matches; Contract/Step/Verdict mirror Mission ACLs."
+    },
+    "role_assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "email": { "type": "string" },
+          "role": {
+            "type": "string",
+            "enum": ["admin", "operator", "member", "auditor"]
+          },
+          "assigned_by": { "type": "string" },
+          "assigned_at": { "type": "string" }
+        },
+        "required": ["email", "role"]
+      },
+      "description": "Explicit tenant IAM roles (docs/ENTERPRISE-IAM-MODEL.md §2). A member_emails entry with no assignment resolves to Operator — the capability set members already have. Owner is owner_email, never assigned here."
+    },
+    "plan": {
+      "type": "string",
+      "enum": ["free", "pro"],
+      "default": "free"
+    },
+    "runs_this_month": {
+      "type": "integer",
+      "default": 0
+    },
+    "runs_month_key": {
+      "type": "string",
+      "description": "YYYY-MM — resets the free-tier counter each month"
+    },
+    "usage_claim": {
+      "type": "string",
+      "description": "Opaque token written with each free-tier bump so concurrent reserves detect a lost race."
+    },
+
+    "stripe_customer_id": {
+      "type": "string"
+    },
+    "stripe_subscription_id": {
+      "type": "string"
+    },
+    "cli_token_hash": {
+      "type": "string",
+      "description": "SHA-256 of the workspace CLI token (stwin_…). Only the hash is stored; the raw token is shown once at mint."
+    },
+    "cli_token_prefix": {
+      "type": "string",
+      "description": "First characters of the token for display (e.g. stwin_ab12…)."
+    },
+    "webhook_secret_ciphertext": {
+      "type": "string",
+      "description": "AES-GCM encrypted GitHub webhook signing secret for this workspace (base64, v2. prefix). Bound by AAD to purpose=webhook-secret and this workspace, so a blob lifted onto another workspace's row will not decrypt. Per-workspace because a single global secret makes a per-workspace hook impossible and means one tenant's leaked secret forges another tenant's events."
+    },
+    "webhook_secret_iv": {
+      "type": "string",
+      "description": "IV for webhook_secret_ciphertext (base64)."
+    },
+    "device_pair_id": {
+      "type": "string",
+      "description": "Active browser↔companion pairing session id (cleared after redeem)."
+    },
+    "device_pair_secret_hash": {
+      "type": "string",
+      "description": "SHA-256 of the one-time exchange token for device pairing."
+    },
+    "device_pair_expires_at": {
+      "type": "string",
+      "description": "ISO expiry for the active device pair challenge."
+    },
+    "device_pair_status": {
+      "type": "string",
+      "enum": ["pending", "consumed"],
+      "description": "pending until companion redeems; consumed after CLI token mint."
+    },
+    "founder_priorities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "revenue",
+          "growth",
+          "product",
+          "engineering",
+          "customer_retention",
+          "fundraising",
+          "hiring",
+          "cash_runway",
+          "security",
+          "speed"
+        ]
+      },
+      "maxItems": 6,
+      "description": "Ordered founder priorities — Daily Brief ranks attention using these. Workspace-scoped; never cross-company."
+    },
+    "employee_chat": {
+      "type": "object",
+      "description": "Fallback storage for Employee Chat threads when EmployeeChatMessage entity is not deployed. Map of agent_id → message array. Prefer the entity when available."
+    }
+  },
+  "required": ["name", "slug", "owner_email"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": {
+      "data.owner_email": "{{user.email}}"
+    }
+  }
+}

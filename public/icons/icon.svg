@@ -1,0 +1,13 @@
+<!--
+  Source of record for the PNG icons in this directory.
+
+  This is the mark already shipping in the product, not a new one:
+    index.html         <link rel="icon">    rect 32x32 rx=8 #181a20 + circle r=5 #34b3c4
+    src/styles/shell.css  .brand::before    accent dot over foreground
+
+  The PNGs beside it are this geometry rasterised at 4x4 supersampling.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <rect width="32" height="32" rx="8" fill="#181a20"/>
+  <circle cx="16" cy="16" r="5" fill="#34b3c4"/>
+</svg>

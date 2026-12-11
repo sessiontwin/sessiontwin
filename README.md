@@ -1,0 +1,186 @@
+# Session Twin — an office of AI employees that can't mark their own work done
+
+Session Twin is a web office where you hire AI employees, give them missions on
+your repositories, and answer what needs you from one queue, **Needs You**.
+Each employee is Claude Code on your own Claude subscription, started on your
+machine by a small worker called `morning`. A mission is done when the check it
+names passes in a separate process from the employee, and every governed effect
+is written to a tamper-evident, hash-chained ledger.
+
+```bash
+npm install && npm ci --prefix packages/morning && npm run selfhost   # the office, on this machine
+claude plugin install sessiontwin-verify --marketplace sessiontwin/sessiontwin   # just the done gate
+```
+
+An employee cannot mark its own work done, and the limits of that claim are published, not hidden: see [KNOWN-LIMITS.md](KNOWN-LIMITS.md). The five shell spellings that turn a composed check into one program are open (measured 2026-10-24). A deleted failing test plus an empty test file still grades PASS; that limit is open (measured 2026-10-26). The four hook gaps that let a governed employee act ungoverned are open and UNVERIFIED (2026-10-24). A qualifying unattended night has never run.
+
+The office runs locally (Node 22+, Docker, git, Claude Code signed in). Its
+verifier also ships on its own as **sessiontwin-verify**, a Claude Code plugin:
+Claude does not stop while your committed check is red.
+
+---
+
+## What you get
+
+- **An office, not a chat.** Hire employees from department templates, assign
+  missions on your repositories, and follow them in one place. Elena, the Chief
+  of Staff, is the rail where you talk to the company and see what needs you.
+- **Verdicts the employee doesn't write.** When a mission ends, its *done-when*
+  (for example your repository's own tests, with the test files guarded against
+  edits) is run by a verifier process, not by the employee. The result is
+  **PASS**, **FAIL**, **INCONCLUSIVE** or **ABANDONED**, recorded with its
+  evidence. A PASS checked on your machine is labelled *worker-attested*.
+- **A record you can audit.** stwin, the governance runtime, freezes each
+  mission's contract and records every effect proposed, authorised and resolved
+  on a hash-chained ledger the employee cannot write to, so an edit after the
+  fact shows.
+- **One approval queue.** Anything an employee needs from you — a decision, a
+  plan to approve, a credential — waits in *Needs You*.
+- **Your machine, your subscription.** The office, the control plane and the
+  database run locally. The only outside service a mission uses is the one
+  Claude Code itself calls, under your login.
+
+## Quickstart: the office
+
+You need Node 22+, Docker (running), git, Claude Code signed in
+(`claude auth status`), and about 4 GB of disk for the Docker images. From a
+clone of this repository:
+
+```bash
+npm install
+npm ci --prefix packages/morning    # the worker's dependencies
+npm run selfhost
+```
+
+`npm run selfhost` checks the machine first (including that Claude Code is
+signed in) and names anything missing, then starts a local Supabase stack in
+Docker, applies every migration, serves the edge functions, creates the owner
+account and starts the office at <http://localhost:8787>. It ends by printing
+the next steps: sign in, connect the worker with
+`node packages/morning/bin/morning.js connect --api http://127.0.0.1:54321/functions/v1`,
+hire, assign.
+
+`npm run selfhost:down` stops it and keeps the data; `npm run selfhost:reset`
+deletes it. Every step, port and failure mode is in
+**[`SELF-HOST.md`](SELF-HOST.md)**.
+
+## The verifier on its own: sessiontwin-verify
+
+```bash
+claude plugin install sessiontwin-verify --marketplace sessiontwin/sessiontwin
+```
+
+You commit one line, the check that means "done" (for example `npm test`), as
+`.stwin/done-when`. When Claude tries to stop and that check is red on a clean
+copy of the committed work, the stop is refused, Claude is told which tests
+fail, and every verdict leaves a hash-chained receipt in `.stwin/receipts/`.
+
+![Claude tries to stop with the test red, the stop is refused, Claude fixes the code, the receipt says PASS](packages/stwin/docs/demo/stwin-demo.gif)
+
+```text
+stwin: blocked stop 1 of 3 — FAIL: adds two numbers      <- Claude tried to stop with the test red
+                                                            Claude fixes add.js
+stwin receipt #3: PASS                                    <- the next stop runs the check again
+```
+
+The gate runs the repository's committed check at the end of every turn, with
+no permission prompt: enable it only in repositories you trust. Details in the
+[plugin README](packages/stwin/plugin/README.md) and
+[`packages/stwin`](packages/stwin/README.md).
+
+The same marketplace also carries **Workforce** (`plugins/workforce`), 64
+company roles as Claude Code agents:
+`claude plugin install workforce --marketplace sessiontwin/sessiontwin`.
+
+## How it fits together
+
+```
+  you, in a browser                        this machine
+  ─────────────────                        ────────────
+  the office (React SPA, src/)  ──HTTP──▶  the plane: Supabase
+     hire · instruct · read verdicts          Postgres (supabase/migrations/)
+                                              edge functions (supabase/functions/)
+                                              pg_cron ticks `advance` every 5 minutes
+                                                    ▲
+                                                    │ claims missions, reports
+                                                    │ steps, verdicts, evidence
+                                              morning (the worker)
+                                                    │ starts, per mission
+                                                    ▼
+                                              stwin  ──▶  Claude Code (the employee)
+                                              contract · ledger · verifier
+```
+
+| part | where | what it does |
+|---|---|---|
+| **the office** | `src/`, `index.html`, `vite.config.js` | The web app: the office, the people in it, hiring, missions, verdicts. `npm run dev` serves it on port 8787. |
+| **the plane** | `supabase/` | The control plane: the company's state in Postgres, and the edge functions `workspace`, `report`, `verify`, `answer`, `health`, `notify`, `billing`, `stripe-webhook`. |
+| **morning** | `packages/morning` | The worker on your machine. It links to the plane (`morning connect`), claims queued missions (`morning watch`), and runs each one through stwin. |
+| **stwin** | `packages/stwin` | The governance runtime and the sessiontwin-verify plugin: contract, ledger, verifier. morning vendors it. |
+| **mcp** | `mcp/` | An MCP server that exposes the plane's actions to an MCP client. |
+| **Workforce** | `plugins/workforce` | The Workforce plugin for Claude Code. |
+
+`base44/` and `functions/` hold the control plane's earlier implementation,
+kept because some tests and the ledger demo ([`web/ledger.html`](web/ledger.html))
+run against it.
+
+## Security model, in short
+
+**The employees run as your user account, with your Claude login.** The runtime
+scrubs secrets from their environment, but it is not a container or a sandbox:
+an employee can read any file your user can, and can use the network the way
+Claude Code can. Public sign-up is off on the local plane, the worker gets a
+credential only after you approve its code in the office, and on Docker's
+default settings the local API and database ports are published on all
+interfaces — `npm run selfhost` checks for that on every start and stops unless
+you pass `--allow-lan`. To keep them on this machine, set `default-network-opts`
+(`com.docker.network.bridge.host_binding_ipv4: 127.0.0.1`) in Docker's
+`daemon.json`, restart Docker, then run `npm run selfhost:down` and
+`npm run selfhost`. The full model, and the Docker fix, are in
+[`SELF-HOST.md`](SELF-HOST.md#security-in-plain-words). To report a
+vulnerability, see [`SECURITY.md`](SECURITY.md).
+
+## Develop and test
+
+```bash
+npm run check   # the chain bin/check-all.js runs, not every command in this README
+```
+
+```bash
+npm test --prefix packages/stwin      # the runtime and the plugin
+npm ci --prefix packages/morning && npm test --prefix packages/morning   # the worker
+npm ci --prefix mcp && npm test --prefix mcp                              # the MCP server
+```
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the toolchain, the gates and the
+contributor licence agreement.
+
+## Limitations & roadmap
+
+- **The verifier runs the employee's own tests.** It is built so that an
+  employee cannot mark its own work done, and the known ways around it are
+  written out, with reproductions, in [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md).
+  A check the verifier cannot read by construction grades INCONCLUSIVE even
+  when the work is honest. Read that page before you trust a verdict.
+- **Receipts are local and unsigned.** The ledger is tamper-evident, not
+  tamper-proof: an edit shows, it is not prevented.
+- **Platforms.** Linux is tested. macOS is not yet measured; Windows is not
+  supported.
+- **Self-host only.** This is one person's office on one machine, not a
+  production deployment. Billing, GitHub sign-in, Gmail, social posting and
+  push notifications need keys the self-host does not set up.
+- **Not on npm yet.** The worker installs from `packages/morning` of a clone,
+  and the `stwin` CLI runs from `packages/stwin`.
+- **Roadmap:** an unattended overnight run end to end, a stranger reaching a
+  verdict on their own machine from a fresh clone, macOS measured, and the
+  worker and runtime published as packages.
+
+## Licence
+
+The office, the plane, the MCP server and the worker are licensed under the GNU
+AGPL v3 only ([`LICENSE`](LICENSE)). `packages/stwin` (including the
+sessiontwin-verify plugin) and `plugins/workforce` are licensed under the Apache
+License 2.0. [`NOTICE`](NOTICE) says which part is under which licence.
+
+Claude and Claude Code are trademarks of Anthropic, PBC. This project is not
+affiliated with or endorsed by Anthropic.

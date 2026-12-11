@@ -1,0 +1,16 @@
+{
+  // The automation is what makes the promise true. Without it, "the work
+  // continues after you leave" means "the work continues as long as something
+  // keeps calling it" — and the only thing calling it would be the browser the
+  // user just closed.
+  //
+  // Every five minutes, not every minute. A tick costs an agent round trip plus
+  // a nested verify invoke, and a function is capped at five minutes: a
+  // one-minute schedule guarantees overlapping runs, and overlapping runs give
+  // two steps the same seq and lose an `attempts` increment. The mission still
+  // moves the instant you start it — `chat` kicks the first tick directly — so
+  // this schedule is what keeps it moving after you are gone, not what makes it
+  // feel responsive.
+  "name": "advance",
+  "entry": "entry.js"
+}

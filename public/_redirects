@@ -1,0 +1,46 @@
+# Explicit SPA shells — never blanket-rewrite everything to the marketing page.
+/login              /login/index.html            200
+/login/             /login/index.html            200
+/magic              /magic/index.html            200
+/magic/             /magic/index.html            200
+/onboarding         /onboarding/index.html       200
+/onboarding/        /onboarding/index.html       200
+/onboarding/setup   /onboarding/setup/index.html 200
+/onboarding/setup/  /onboarding/setup/index.html 200
+/dashboard          /dashboard/index.html        200
+/dashboard/         /dashboard/index.html        200
+/os                 /os/index.html               200
+/os/                /os/index.html               200
+/settings           /settings/index.html         200
+/settings/          /settings/index.html         200
+/billing-success    /billing-success/index.html  200
+/billing-success/   /billing-success/index.html  200
+/reset-password     /reset-password/index.html   200
+/reset-password/    /reset-password/index.html   200
+/app                /app/index.html              200
+/app/               /app/index.html              200
+/formation          /formation/index.html        200
+/formation/         /formation/index.html        200
+# D5.5 — vision HQ / orphan prototypes are not the company.
+/vision/*           /os                          302
+/company-os-cursor-grade.html  /os               302
+/formation-v4.html  /os                          302
+# Design archives (the comps the look was built from) are not the company either.
+# NOTE: bin/prepare.js regenerates dist/_redirects from its own list and derives
+# these lines from the directory; this file is the readable mirror, not the source.
+/formation-v4-look.html  /os  302
+/formation-v5-look.html  /os  302
+/onboarding-look.html    /os  302
+/os-game-look.html       /os  302
+/os-look-v2.html         /os  302
+/os-look-v3.html         /os  302
+/os-look-v4.html         /os  302
+/os-look.html            /os  302
+/soft-look-os.html       /os  302
+/soft-look.html          /os  302
+/floor-game.html         /os  302
+/clearline-arcade-v1.html  /os  302
+/clearline-arcade-v2.html  /os  302
+/clearline-landing.html    /os  302
+/clearline-landing-v2.html /os  302
+/clearline-landing-v3.html /os  302

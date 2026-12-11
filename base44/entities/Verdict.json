@@ -1,0 +1,109 @@
+{
+  "name": "Verdict",
+  "type": "object",
+  "title": "Verdict",
+  "description": "The independent verdict on whether a mission met its contract. Written only by the verifier function, which the worker agent has no tool for and cannot invoke. That separation is the whole point: a worker that can call its own verifier has not been verified, it has been asked how it feels about its work.",
+  "properties": {
+    "mission_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "passed": {
+      "type": "boolean"
+    },
+    "verifier": {
+      "type": "string",
+      "description": "What produced this verdict. Recorded so that 'executor != verifier' is a checkable claim about a specific run rather than an architectural assertion in a README."
+    },
+    "executor": {
+      "type": "string",
+      "description": "What produced the work. If these two are ever equal, the verdict is void and the runtime refuses rather than reporting a pass."
+    },
+    "results": {
+      "type": "array",
+      "description": "Per check, with the observable that decided it. A verdict that says only 'failed' sends the worker back blind.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "actual": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "passed"
+        ]
+      }
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised from the mission — a verdict names the work and its failures, so it is as private as the mission itself."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the mission's workspace members, denormalised so a teammate can read the verdict without a join RLS cannot express."
+    },
+    "workspace_id": {
+      "type": "string",
+      "description": "Denormalised workspace id for ACL heal sweeps."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when member strip/heal is current."
+    },
+    "original_owner_email": {
+      "type": "string",
+      "description": "The real owner, parked here at publish so unpublish can restore the owner's access after redaction."
+    },
+    "is_public": {
+      "type": "boolean",
+      "default": false,
+      "description": "Marks one mission as a public exhibit. Anonymous visitors can read it and nothing else — the owner rule still governs every other row. This exists because the first deployed page replayed a script: a visitor saw a mission that had happened to somebody, sometime, and could check none of it. A real mission they can audit themselves is a different claim."
+    }
+  },
+  "required": [
+    "mission_id",
+    "passed",
+    "verifier"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "data.is_public": true
+        },
+        {
+          "data.owner_email": "{{user.email}}"
+        },
+        {
+          "data.workspace_member_emails": { "$in": ["{{user.email}}"] }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

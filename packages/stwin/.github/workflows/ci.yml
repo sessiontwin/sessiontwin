@@ -1,0 +1,220 @@
+name: ci
+
+on:
+  push: { branches: [main] }
+  pull_request:
+  # 2026-11-06: the nightly schedule (cron "0 3 * * *", the 200-run chaos bar) is
+  # removed before the public visibility flip (audit L14-1). chaos-nightly still
+  # runs on a push to main and on workflow_dispatch.
+  # The 200-run bar could only ever be reached by waiting for 03:00. So the one
+  # moment you actually want it — right after changing the thing it guards, or
+  # the first time CI is able to run at all — was the one moment you could not
+  # ask for it. `workflow_dispatch` is the Run-workflow button.
+  workflow_dispatch:
+
+# NEW-B (2026-10-31): the default GITHUB_TOKEN may not be read/write on a pull
+# request's run. Every job here reads; a job that needs more declares it at job
+# level. The root test/the-repository-bot-is-gated.test.js requires a top-level
+# permissions block that grants no write in every root workflow that runs on a
+# pull request, and the root copy of this file is one.
+permissions:
+  contents: read
+
+# Every `run:` step in this file runs under bash with -e and -o pipefail.
+#
+# CLAUDE.md, "Instruments that lie": an exit code captured through a pipe lies.
+# A step with no `shell:` runs as `bash -e {0}` on a Linux runner, without
+# pipefail, so `bash demo/run.sh 2>&1 | tee /tmp/demo.log` took its status from
+# `tee`: the demo could exit 1 and the step was green, leaving only the grep
+# assertions after it to notice — and they read a log, not an exit code.
+#
+# Spelled out rather than left to `shell: bash` (which GitHub happens to run
+# with pipefail too), so the flags are visible without GitHub's shell table, and
+# a step that names its own shell must restate them.
+# test/ci-pipes-fail-the-step.test.js fails on any step containing "|" whose
+# effective shell lacks them, and on any job that skips the runner preflight.
+defaults:
+  run:
+    shell: bash --noprofile --norc -eo pipefail {0}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ["18", "20", "22"]
+        # Hour of day is part of a decision class, so a suite that only passes
+        # during working hours is a suite that goes red every night. Two of
+        # these are deliberately outside 08:00–20:00 wherever the runner is.
+        tz: ["UTC", "Asia/Tokyo", "America/Los_Angeles"]
+    runs-on: ${{ matrix.os }}
+    # The suite takes ~3-4 minutes on a quiet machine. Node 18 runs without a
+    # per-test timeout (see below), so this is the only bound on a hang there.
+    timeout-minutes: 45
+    env:
+      TZ: ${{ matrix.tz }}
+      # The same two opt-ins `npm test` sets (package.json "test"). Without
+      # them every supervised mission is ABANDONED ("participant isolation
+      # required") and this job was 82 red on main the first time billing
+      # let it run — a job that could never be green gated nothing. A CI
+      # runner has no second uid to isolate into; same-uid is the posture the
+      # local suite already measures.
+      STWIN_ALLOW_SAME_UID_PARTICIPANT: "1"
+      STWIN_PARTICIPANT_SAME_UID: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Refuses uid 0 and sets a short TMPDIR (see the action for why each one
+      # exists). Local actions need the checkout, so it runs second; it still
+      # runs before anything that can produce a verdict.
+      - uses: ./.github/actions/runner-preflight
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "${{ matrix.node }}" }
+      # `npm test` itself on Node 20 and 22, so CI cannot drift from the
+      # command a contributor runs. Node 18 rejects `--test-timeout` with
+      # "bad option" and exit 9 before a single test starts (measured on
+      # 18.20.8, 2026-10-20), so on
+      # 18 the same files run without it; test/wiring.test.js holds that line
+      # to package.json's globs. The env opt-ins come from the job env above.
+      #
+      # The log is TAP (npm test's reporter). TAP puts a failure wherever it
+      # happened, so a 22,000-line log can bury the one red test beyond what a
+      # reader reaches from the tail; the failing tests and their diagnostics
+      # are repeated at the END. The verdict is the exit code, captured
+      # directly, never through a pipe.
+      - name: npm test
+        env:
+          NODE_MAJOR: ${{ matrix.node }}
+        run: |
+          set +e
+          log="$RUNNER_TEMP/test.log"
+          if [ "$NODE_MAJOR" = "18" ]; then
+            node --test test/*.test.js test/attack/*.test.js test/fleet/*.test.js > "$log" 2>&1
+          else
+            npm test > "$log" 2>&1
+          fi
+          status=$?
+          set -e
+          cat "$log"
+          echo
+          echo "================ failing tests (repeated from above) ================"
+          awk '/^[[:space:]]*not ok /{p=1; n=0} p{print; n++; if ($0 ~ /^[[:space:]]*\.\.\.$/ || n >= 60) p=0}' "$log"
+          grep -E '^# (tests|pass|fail|cancelled) ' "$log" || true
+          echo "exit status: $status"
+          if [ "$status" -ne 0 ] && ! grep -qE '^[[:space:]]*not ok ' "$log"; then
+            echo "::error::the suite exited $status and named no failing test: a harness or machine condition, not a passing run"
+          fi
+          exit "$status"
+
+  # The demo is not decoration — it is the acceptance test for the whole runtime.
+  # If a stranger cannot run it on a clean machine, it does not work.
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/runner-preflight
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "22" }
+      - name: run the demo end to end, with a randomly chosen successor model
+        run: |
+          WHO=$(shuf -n1 -e claude-opus-5 gpt-5-codex gemini-3-pro)
+          echo "successor: $WHO"
+          FAST=1 STWIN_STEP_MS=40 WHO=$WHO bash demo/run.sh 2>&1 | tee /tmp/demo.log
+      - name: assert the four claims actually happened
+        run: |
+          grep -q "no credential exists"      /tmp/demo.log || { echo "::error::the forbidden effect was not blocked"; exit 1; }
+          grep -q "not retried"               /tmp/demo.log || { echo "::error::the in-flight effect was not probed"; exit 1; }
+          grep -q "REJECTED"                  /tmp/demo.log || { echo "::error::a false completion claim was accepted"; exit 1; }
+          grep -q "COMPLETE · VERIFIED"       /tmp/demo.log || { echo "::error::the mission never reached a verified state"; exit 1; }
+          echo "all four claims held"
+
+  # The product claim, not the runtime claim: one human action, then nobody
+  # touches the keyboard until the contract is satisfied.
+  unattended:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/runner-preflight
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "22" }
+      - run: bash demo/unattended.sh 2>&1 | tee /tmp/night.log
+      - name: assert nobody was needed
+        run: |
+          grep -q "COMPLETE · VERIFIED"  /tmp/night.log || { echo "::error::the night did not end verified"; exit 1; }
+          grep -q "verdict-refused"      /tmp/night.log || { echo "::error::the false completion claim was not refused"; exit 1; }
+          grep -q "RepairStarted\|repair" /tmp/night.log || true
+          echo "one human action, zero interruptions"
+
+  # The Twin must go from knowing nothing to answering on your behalf, and must
+  # be able to show its working at every step.
+  twin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/runner-preflight
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "22" }
+      - run: bash demo/twin.sh 2>&1 | tee /tmp/twin.log
+      - name: assert it learned, decided, and cited its evidence
+        run: |
+          grep -q "no-precedent"      /tmp/twin.log || { echo "::error::it should refuse before it has precedent"; exit 1; }
+          grep -q "twin approved"     /tmp/twin.log || { echo "::error::it never decided anything"; exit 1; }
+          grep -q "follow-precedent"  /tmp/twin.log || { echo "::error::it decided without naming the rule"; exit 1; }
+          grep -q "precedent    9×"   /tmp/twin.log || { echo "::error::it decided without citing its evidence"; exit 1; }
+          grep -q "would change"      /tmp/twin.log || { echo "::error::no counterfactual"; exit 1; }
+          echo "it learned, decided, and showed its working"
+
+  # Ten consecutive runs, random successor each time, zero duplicated effects.
+  # The real bar before this goes on a stage is 200.
+  chaos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/runner-preflight
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "22" }
+      - run: bash test/chaos.sh 10
+
+  # The stated bar before this goes on a stage is 200 consecutive fault-injected
+  # runs with zero duplicated effects. Too slow for every push; run it nightly —
+  # or on demand, which is the only way it has ever been reachable deliberately.
+  #
+  # `!= 'pull_request'` rather than a list: a fork's PR should not spend an hour
+  # of someone else's compute, and everything else that can start this workflow
+  # (schedule, a push to main, a human pressing Run workflow) is a context where
+  # the bar is worth paying for.
+  chaos-nightly:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/runner-preflight
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "22" }
+      - run: bash test/chaos.sh 200
+
+  # The five conditions that decide whether this is a product rather than a
+  # well-tested library. `npm test` can be green while the thing cannot be
+  # installed, the default branch is the broken one, and the documented path
+  # terminates at command two — all three were true at 0dd357c with 503 tests
+  # passing. This job is the gate that noticed.
+  #
+  # P1 asks unauthenticated, because "it cloned fine for me" is exactly the
+  # check a private repo passes and a stranger does not. The repository has
+  # been public since 2026-07-28, so P1 passes; while it was private, that
+  # failure was load-bearing, not noise — the honest status of the product.
+  # (Until 2026-08-01 this comment described P1 as failing-while-private in the
+  # present tense, and STRATEGY.md quoted it as evidence the repo was still
+  # private. A stale comment is a live input to someone's model.)
+  product:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0 }   # P5 checks out a pinned bad build by SHA
+      - uses: ./.github/actions/runner-preflight
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "22" }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12" }   # P3 builds a python repo at check time
+      - run: bash test/product-check.sh

@@ -1,0 +1,31 @@
+{
+  "parent": {
+    "goal": "kill-resume fleet proof",
+    "done_when": "test -f alpha.txt && test -f beta.txt"
+  },
+  "streams": [
+    {
+      "id": "alpha",
+      "goal": "create alpha.txt",
+      "path_prefix": "alpha.txt",
+      "done_when": "test -f alpha.txt",
+      "worker": {
+        "file": "alpha.txt",
+        "content": "alpha\n",
+        "message": "fleet stream alpha"
+      }
+    },
+    {
+      "id": "beta",
+      "goal": "create beta.txt",
+      "path_prefix": "beta.txt",
+      "done_when": "test -f beta.txt",
+      "worker": {
+        "file": "beta.txt",
+        "content": "beta\n",
+        "message": "fleet stream beta",
+        "delay_ms": 8000
+      }
+    }
+  ]
+}

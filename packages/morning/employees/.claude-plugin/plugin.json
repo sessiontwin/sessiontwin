@@ -1,0 +1,12 @@
+{
+  "name": "workforce",
+  "displayName": "Workforce",
+  "version": "0.1.0",
+  "description": "64 company roles as Claude Code agents, across 13 departments. Each one ships a file, classifies every fact, hands off by name, and never sends, posts, pays, signs or deploys.",
+  "author": {
+    "name": "SessionTwin",
+    "url": "https://github.com/sessiontwin"
+  },
+  "repository": "https://github.com/sessiontwin/sessiontwin",
+  "keywords": ["agents", "subagents", "roles", "company", "engineering", "product", "design", "marketing", "sales", "customer-success", "finance", "legal"]
+}

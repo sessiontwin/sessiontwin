@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>sessiontwin — the ledger under the runtime</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fbfbf9">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23181a20'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%2334b3c4'/%3E%3C/svg%3E">
+
+<link rel="stylesheet" href="./fonts.css">
+
+<style>
+  /* ── the design system, shared with index.html and app.html ─────────────
+   * Paper for anything this page is saying, ink for anything it is showing.
+   * The ledger rows and the inclusion proof are the raw signed material, and
+   * they get the same treatment the landing page gives a contract or a
+   * receipt. The verdict banner and the attack buttons are chrome, so they
+   * stay on paper — you should never be unsure whether you are looking at the
+   * record or at a claim about it.
+   * ──────────────────────────────────────────────────────────────────────── */
+  :root {
+    --background: oklch(0.985 0.002 90);
+    --foreground: oklch(0.18 0.005 270);
+    --card: oklch(1 0 0);
+    --muted: oklch(0.95 0.004 90);
+    --muted-foreground: oklch(0.5 0.01 270);
+    --border: oklch(0.9 0.005 90);
+
+    --twin-accent: oklch(0.7 0.13 215);
+    --twin-ink: oklch(0.14 0.005 270);
+    --twin-paper: oklch(0.985 0.002 90);
+
+    --ok:   oklch(0.55 0.13 155);
+    --bad:  oklch(0.53 0.20 27);
+    --accent: var(--twin-accent);
+
+    --ink-fg:   color-mix(in oklch, var(--twin-paper) 92%, transparent);
+    --ink-dim:  color-mix(in oklch, var(--twin-paper) 52%, transparent);
+    --ink-line: color-mix(in oklch, var(--twin-paper) 12%, transparent);
+    --ok-ink:   oklch(0.78 0.15 155);
+    --bad-ink:  oklch(0.72 0.17 27);
+
+    --font-display: "Instrument Serif", ui-serif, Georgia, serif;
+    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--background); color: var(--foreground);
+    font: 400 14px/1.55 var(--font-sans);
+    font-feature-settings: "ss01","cv11"; -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+
+  header {
+    padding: 26px 24px 22px; border-bottom: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+  }
+  .back {
+    display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px;
+    font: 400 10px/1 var(--mono); text-transform: uppercase; letter-spacing: .18em;
+    color: var(--muted-foreground); text-decoration: none;
+  }
+  .back:hover { color: var(--foreground); }
+  .back::before {
+    content: ""; height: 20px; width: 20px; flex: none; border-radius: 5px;
+    background:
+      radial-gradient(circle at 50% 50%, var(--twin-accent) 0 4px, transparent 4.5px),
+      var(--foreground);
+  }
+  h1 {
+    margin: 0 0 8px; font-family: var(--font-display); font-weight: 400;
+    font-size: 34px; line-height: 1.1; letter-spacing: -.025em;
+  }
+  .sub { margin: 0; color: var(--muted-foreground); max-width: 62ch; line-height: 1.625; }
+
+  .verdict {
+    margin: 20px 24px; padding: 18px 20px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--card);
+    display: flex; gap: 16px; align-items: flex-start;
+    transition: border-color .18s, background .18s;
+  }
+  .verdict.ok   { border-color: color-mix(in oklch, var(--ok) 40%, transparent);
+                  background: color-mix(in oklch, var(--ok) 4%, var(--card)); }
+  .verdict.bad  { border-color: color-mix(in oklch, var(--bad) 50%, transparent);
+                  background: color-mix(in oklch, var(--bad) 5%, var(--card)); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; flex: none; background: color-mix(in oklch, var(--muted-foreground) 40%, transparent); }
+  .verdict.ok .dot  { background: var(--ok);  box-shadow: 0 0 0 4px color-mix(in oklch, var(--ok) 15%, transparent); }
+  .verdict.bad .dot { background: var(--bad); box-shadow: 0 0 0 4px color-mix(in oklch, var(--bad) 15%, transparent); }
+  .verdict h2 { margin: 0 0 5px; font-family: var(--font-display); font-weight: 400; font-size: 21px; line-height: 1.2; letter-spacing: -.025em; }
+  .verdict p  { margin: 0; color: var(--muted-foreground); }
+  .verdict .kind {
+    font: 400 10px/1 var(--mono); text-transform: uppercase; letter-spacing: .12em;
+    padding: 4px 7px; border-radius: 4px; border: 1px solid currentColor; margin-left: 10px;
+    vertical-align: middle;
+  }
+
+  .indep {
+    margin: 0 24px 20px; padding: 13px 17px; border-radius: 12px;
+    border: 1px solid color-mix(in oklch, var(--twin-accent) 30%, transparent);
+    background: color-mix(in oklch, var(--twin-accent) 5%, var(--card));
+    color: var(--muted-foreground); font-size: 12.5px; line-height: 1.7;
+  }
+  .indep b { color: var(--foreground); font-weight: 600; }
+  .indep code { font: 400 11.5px var(--mono); color: var(--foreground); }
+
+  main { display: grid; grid-template-columns: 1fr 340px; gap: 20px; padding: 0 24px 40px; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .panel h3 {
+    margin: 0; padding: 13px 16px; font: 400 10px/1 var(--mono); color: var(--muted-foreground);
+    text-transform: uppercase; letter-spacing: .18em;
+    border-bottom: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  }
+  /* The two panels holding raw hashes are ink. */
+  .panel.record { background: var(--twin-ink); border-color: var(--twin-ink); color: var(--ink-fg);
+                  box-shadow: 0 30px 70px -35px rgba(0,0,0,.45); }
+  .panel.record h3 { color: color-mix(in oklch, var(--twin-paper) 38%, transparent); border-bottom-color: var(--ink-line); }
+
+  table { width: 100%; border-collapse: collapse; font: 400 12px/1.55 var(--mono); }
+  td { padding: 10px 13px; border-bottom: 1px solid var(--ink-line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  tr.broken { background: color-mix(in oklch, var(--bad-ink) 13%, transparent); }
+  tr.selected { outline: 1px solid var(--twin-accent); outline-offset: -1px; }
+  tr:hover { background: color-mix(in oklch, var(--twin-paper) 5%, transparent); cursor: pointer; }
+  .seq { color: color-mix(in oklch, var(--twin-paper) 38%, transparent); width: 34px; }
+  .act { color: var(--ink-fg); }
+  .pay { color: var(--ink-dim); }
+  .hash { color: var(--ink-dim); font-size: 11px; }
+  .flag { color: var(--bad-ink); font-size: 11px; }
+
+  .side { display: grid; gap: 16px; }
+  .btns { padding: 14px; display: grid; gap: 8px; }
+  button {
+    font: 500 13px/1.3 var(--font-sans); text-align: left; padding: 12px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--background); color: var(--foreground); cursor: pointer;
+    transition: border-color .15s, background-color .15s;
+  }
+  button:hover:not(:disabled) { background: var(--muted); }
+  button:disabled { opacity: .4; cursor: default; }
+  button small { display: block; color: var(--muted-foreground); font-weight: 400; margin-top: 5px; font-size: 11.5px; line-height: 1.5; }
+  button.attack:hover:not(:disabled) { border-color: color-mix(in oklch, var(--bad) 45%, transparent); }
+  button.reset:hover:not(:disabled)  { border-color: color-mix(in oklch, var(--ok) 45%, transparent); }
+
+  .proof { padding: 15px; font: 400 11px/1.75 var(--mono); color: var(--ink-dim); }
+  .proof b { color: var(--ink-fg); font-weight: 500; }
+  .proof .step { padding-left: 12px; border-left: 1px solid var(--ink-line); margin: 4px 0; }
+
+  /* Accessibility: a visible keyboard focus indicator, an off-screen skip link,
+     and a legal footer. WCAG 2.4.1 / 2.4.7. */
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
+  .skip { position: absolute; left: 8px; top: -48px; z-index: 100; background: var(--card);
+          color: var(--foreground); border: 1px solid var(--border); border-radius: var(--radius);
+          padding: 8px 12px; transition: top .15s; }
+  .skip:focus { top: 8px; }
+  footer.legal { max-width: 960px; margin: 48px auto 24px; padding: 0 20px; }
+  footer.legal nav { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  footer.legal a { color: var(--muted-foreground); font-size: 13px; }
+  footer.legal a:hover, footer.legal a:focus-visible { color: var(--foreground); text-decoration: underline; }
+</style>
+
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="back" href="/">sessiontwin</a>
+  <h1>The ledger under the runtime</h1>
+  <p class="sub">
+    A worked example: invented events, real cryptography. Every entry is signed before it is stored,
+    and committed to an RFC&nbsp;6962 Merkle tree. <strong>SIMULATED:</strong> this page contacts no
+    backend and holds none of your data — the ledger below is generated in your browser, and the
+    buttons on the right tamper with that local copy to stand in for the most privileged write a
+    backend could make. The signing and the audit that catches them are the code of the former
+    platform sessiontwin ran on. The live service does not use them: its mission steps are not
+    signed and not committed to a Merkle tree, so this page shows a design, not a check of your records.
+  </p>
+</header>
+
+<main id="main">
+
+<div class="verdict" id="verdict">
+  <div class="dot"></div>
+  <div>
+    <h2 id="v-title">verifying…</h2>
+    <p id="v-detail"></p>
+  </div>
+</div>
+
+<div class="indep" id="indep"></div>
+
+  <div class="panel record">
+    <h3>Ledger — click a row for its inclusion proof</h3>
+    <table><tbody id="rows"></tbody></table>
+  </div>
+
+  <div class="side">
+    <div class="panel">
+      <h3>Attack this ledger</h3>
+      <div class="btns">
+        <button class="attack" data-mode="edit">Edit an entry
+          <small>Rewrite the row in place, keep its signature. This is what a compromised backend can do.</small></button>
+        <button class="attack" data-mode="delete">Delete an entry
+          <small>Remove it entirely. The tree cannot see this — a shorter tree is a valid tree.</small></button>
+        <button class="attack" data-mode="forge">Rewrite and re-sign
+          <small>Alter history and sign it properly with an attacker key. Every signature will pass.</small></button>
+        <button class="reset" data-mode="reset">Reset
+          <small>Regenerate an honest ledger.</small></button>
+      </div>
+    </div>
+    <div class="panel record">
+      <h3>Inclusion proof</h3>
+      <div class="proof" id="proof">Select an entry.</div>
+    </div>
+  </div>
+</main>
+
+<footer class="legal">
+  <nav aria-label="Legal and policies">
+    <a href="/legal/">Legal</a>
+    <a href="/legal/privacy-policy.html">Privacy</a>
+    <a href="/legal/terms.html">Terms</a>
+    <a href="/legal/cookies.html">Cookies</a>
+    <a href="/legal/accessibility.html">Accessibility</a>
+    <a href="/legal/security.html">Security</a>
+  </nav>
+</footer>
+
+<script type="module">
+import { demoLedger } from "../base44/shared/demo-data.js";
+import { auditLedger } from "../base44/shared/audit.js";
+import { verifyInclusion } from "../base44/shared/merkle.js";
+import { stepMessage } from "../base44/shared/steps.js";
+import { generateIdentity, sign, fingerprint } from "../base44/shared/sign.js";
+
+let db, selected = null;
+
+const short = (h) => (h ? h.slice(0, 10) : "—");
+
+async function load() {
+  db = await demoLedger();
+  db.events = db.steps;
+  selected = null;
+  await render();
+}
+
+async function render() {
+  const v = await auditLedger(db.events, db.identities, db.checkpoints, { proveSeq: selected });
+
+  // The banner
+  const el = document.getElementById("verdict");
+  el.className = "verdict " + (v.ok ? "ok" : "bad");
+  document.getElementById("v-title").innerHTML = v.ok
+    ? `intact — ${v.size} entries, root ${short(v.root)}`
+    : `broken at entry ${v.first_break.seq}<span class="kind">${v.first_break.kind}</span>`;
+  document.getElementById("v-detail").textContent = v.ok
+    ? "Every signature verifies, the sequence is unbroken, and the tree still extends the root witnessed at the last checkpoint."
+    : v.first_break.detail;
+
+  // This verdict is computed here, in the page, not fetched as an opinion. The
+  // module is the former platform's audit code; the live (Supabase) plane has
+  // no signed steps and runs no audit, so the page may not claim the backend
+  // runs this module (test/the-security-page-claims-only-this-plane.test.js).
+  document.getElementById("indep").innerHTML =
+    `<b>Computed in your browser.</b> This page runs the former platform's <code>audit.js</code> and
+     re-derives every hash from the records themselves. Nothing here trusts a stored <code>leaf_hash</code>, and no
+     verdict is taken from a server. Open the console and edit an event — the banner follows the data, not a flag.`;
+
+  const broken = new Set(v.findings.map((f) => f.seq));
+  document.getElementById("rows").innerHTML = db.events.map((e) => `
+    <tr class="${broken.has(e.seq) ? "broken" : ""} ${selected === e.seq ? "selected" : ""}" data-seq="${e.seq}">
+      <td class="seq">${e.seq}</td>
+      <td><span class="act">${e.title}</span>${e.detail ? `<br><span class="pay">${e.detail.split("\n")[0].slice(0,80)}</span>` : ""}</td>
+      <td class="hash">${short(e.leaf_hash)}${broken.has(e.seq) ? `<br><span class="flag">✗ ${v.findings.find((f) => f.seq === e.seq).kind}</span>` : ""}</td>
+    </tr>`).join("");
+
+  for (const tr of document.querySelectorAll("tr[data-seq]")) {
+    tr.onclick = () => { selected = Number(tr.dataset.seq); render(); };
+  }
+
+  await renderProof(v);
+}
+
+async function renderProof(v) {
+  const box = document.getElementById("proof");
+  if (!v.proof) { box.textContent = "Select an entry."; return; }
+  const { seq, leaf, size, path } = v.proof;
+
+  // Verified here, from the leaf and the siblings only — the log itself is
+  // never consulted. That is what an inclusion proof is for.
+  const holds = await verifyInclusion(leaf, seq, size, path, v.root);
+
+  box.innerHTML = `
+    <div><b>entry ${seq}</b> of ${size}</div>
+    <div>leaf &nbsp;${short(leaf)}</div>
+    <div style="margin:8px 0 4px"><b>${path.length} sibling hashes</b> recompute the root:</div>
+    ${path.map((p, i) => `<div class="step">${i + 1}. ${short(p)}</div>`).join("")}
+    <div style="margin-top:8px">root &nbsp;${short(v.root)}</div>
+    <div style="margin-top:8px;color:${holds ? "var(--ok-ink)" : "var(--bad-ink)"}">
+      ${holds ? "✓ proof verifies against the root" : "✗ proof does not reach the root"}
+    </div>`;
+}
+
+document.querySelectorAll("button[data-mode]").forEach((b) => {
+  b.onclick = async () => {
+    const mode = b.dataset.mode;
+    if (mode === "reset") return load();
+
+    // Target something inside the witnessed prefix, so `forge` has a checkpoint
+    // to contradict. Picking a row after the checkpoint would make the third
+    // attack silently succeed, and the demo would be lying.
+    const target = 2;
+
+    if (mode === "edit") {
+      db.events[target] = { ...db.events[target], title: "Read src/billing/SECRETS.ts" };
+    } else if (mode === "delete") {
+      db.events = db.events.filter((e) => e.seq !== target);
+    } else if (mode === "forge") {
+      const evil = await generateIdentity();
+      const signer = await fingerprint(evil.publicJwk);
+      const core = { mission_id: db.mission_id, kind: "command", title: "Deployed to production", detail: "", state: "done", payload: {} };
+      db.events[target] = { ...db.events[target], ...core, signer, signature: await sign(evil.privateKey, stepMessage(core)) };
+      db.identities = [...db.identities, { fingerprint: signer, public_jwk: evil.publicJwk, label: "attacker" }];
+    }
+    selected = target;
+    render();
+  };
+});
+
+load();
+</script>

@@ -1,0 +1,6 @@
+# demo/ is listed in package.json files[], which overrides the ROOT .npmignore
+# for everything it names. npm-packlist does honor a nested .npmignore inside an
+# included directory, so the exclusions that actually bite live here.
+.scratch
+.DS_Store
+*.log

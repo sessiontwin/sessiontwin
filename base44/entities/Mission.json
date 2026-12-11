@@ -1,0 +1,230 @@
+{
+  "name": "Mission",
+  "type": "object",
+  "title": "Mission",
+  "description": "One piece of work you asked for and then walked away from. The mission is a record, not a session — it survives the browser closing, the process dying, and the model being swapped.",
+  "properties": {
+    "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "What you asked for, in your words."
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "running",
+        "awaiting_approval",
+        "verifying",
+        "completed",
+        "refused",
+        "failed"
+      ],
+      "default": "running",
+      "description": "`refused` is not a failure mode — it is the runtime declining to call something done that did not pass. It is the status this product exists to be able to reach. Never caller-supplied: a mission is born `running` and only the runtime moves it, otherwise `completed` would be a thing you could simply assert."
+    },
+    "contract_id": {
+      "type": "string",
+      "description": "The frozen definition of done. Held in a separate entity precisely so that this record can change status while the bar cannot move."
+    },
+    "cursor": {
+      "type": "integer",
+      "default": 0,
+      "description": "How far the worker has advanced. A tick reads this, does one unit of work, and writes it back — so progress survives a tick dying halfway."
+    },
+    "attempts": {
+      "type": "integer",
+      "default": 0,
+      "description": "Repair rounds spent after a failed verdict. Bounded, so a mission that cannot converge stops rather than burning budget forever."
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "The morning report."
+    },
+    "closed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "leased_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When a tick last claimed this mission. Stops the scheduler from running two ticks over the same mission, which would give two steps the same seq and lose an attempts increment."
+    },
+    "lease_holder": {
+      "type": "string",
+      "description": "Opaque lease binder written with leased_at. For machine_queue claims this MUST be a claimdig: SHA-256 digest of the claim_token — never the raw token (Mission RLS allows workspace members to read full rows). Cloud advance ticks may store a random tick token. After claim, the holder re-reads and proceeds only if it still matches — closes the ordinary double-lease race."
+    },
+
+    "owner_email": {
+      "type": "string",
+      "description": "Who asked for this. Set explicitly by the chat function, because the Mission is created with the service role and `created_by` therefore is not the end user — an RLS rule bound to created_by would lock the user out of the mission they just started."
+    },
+    "workspace_id": {
+      "type": "string",
+      "description": "The Slack-like workspace this mission belongs to. Billing and team visibility are scoped here. Tenancy CANNOT be expressed in an RLS rule: the rule language sees only `data.*` on the row being written and `{{user.*}}` — it has no join, so it cannot ask whether this workspace_id is one the caller belongs to. That is why `rls.create` is `false` and every legitimate creation goes through a service-role handler that checks live Workspace membership first (see enqueue-machine-mission.js `assertMissionTenancy`)."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of workspace members at mission start — powers team read without joining entities. Server-derived from the live Workspace row, never taken from the caller: this list IS the team-read ACL (`rls.read`), so an injected entry would be a self-granted read on somebody else's tenant."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when member strip/heal is current."
+    },
+    "source": {
+      "type": "string",
+      "enum": ["cloud", "cli"],
+      "default": "cloud",
+      "description": "cloud = Base44 agent via advance; cli = morning/stwin on the founder's machine. Cron must never lease cli missions."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["machine_queue", "hire_charter", "hire_first_work", "cloud", "cli"],
+      "description": "machine_queue = claimable by morning watch. hire_charter / hire_first_work = hire lifecycle. Absent or other values are not watch-claimable."
+    },
+    "done_when": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "Optional human-readable done condition for local CLI missions."
+    },
+    "claim_note": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Optional note written at claim time for operator visibility."
+    },
+    "runtime_ui": {
+      "type": "object",
+      "description": "Optional UI hints from enqueue (not authoritative Runtime state)."
+    },
+    "executor": {
+      "type": "string",
+      "description": "What produced the work — e.g. agent://worker or cli://claude-code."
+    },
+    "agent_id": {
+      "type": "string",
+      "description": "Optional FK to a hired Agent. When set, Mission Control attributes work to that intentional hire."
+    },
+    "environment_id": {
+      "type": "string",
+      "description": "Optional FK to Environment (Execution Worker). When set, only that worker may claim the mission."
+    },
+    "verifier": {
+      "type": "string",
+      "description": "Independent bar — cli://local, ci://github, or fn://verify. Never the executor."
+    },
+    "original_owner_email": {
+      "type": "string",
+      "description": "The real owner, parked here when a mission is published as a public exhibit so that unpublishing can restore the owner's access. The public disclosure of the address is one-way; the owner's access to their own mission is not."
+    },
+    "conversation_id": {
+      "type": "string",
+      "description": "The worker's conversation for this mission, stored rather than searched for — see conversationFor() in advance. A repair round needs the thread that contains the rejection it is repairing."
+    },
+    "is_public": {
+      "type": "boolean",
+      "default": false,
+      "description": "Marks one mission as a public exhibit. Anonymous visitors can read it and nothing else — the owner rule still governs every other row. This exists because the first deployed page replayed a script: a visitor saw a mission that had happened to somebody, sometime, and could check none of it. A real mission they can audit themselves is a different claim."
+    },
+    "repo": {
+      "type": "string",
+      "description": "owner/name of the repository this mission works on. Its presence is what separates a mission that edits real code from one that only answers a contract's questions."
+    },
+    "repository_id": {
+      "type": "string",
+      "description": "FK to Repository entity when the repo is registered in the workspace hub."
+    },
+    "path": {
+      "type": "string",
+      "description": "The file the mission is allowed to change. One file, named up front, so the blast radius of an unattended agent is a thing you agreed to rather than a thing you discover."
+    },
+    "branch": {
+      "type": "string",
+      "description": "The branch the runtime opened for this mission. Never the default branch — the work lands somewhere a human merges from."
+    },
+    "pr_number": {
+      "type": "integer",
+      "description": "The pull request. Written once it exists so a retried tick reuses it instead of opening a second one."
+    },
+    "pr_url": {
+      "type": "string"
+    },
+    "head_sha": {
+      "type": "string",
+      "description": "The commit CI is judging. The verdict is read against this exact sha, never against the branch, so a verdict cannot arrive from a commit nobody asked about."
+    },
+    "fleet_role": {
+      "type": "string",
+      "enum": ["parent", "stream"],
+      "description": "When set, this mission is part of a fleet. Parent holds the rollup; stream rows are optional child missions."
+    },
+    "parent_mission_id": {
+      "type": "string",
+      "description": "Child stream mission → parent fleet mission id."
+    },
+    "stream_key": {
+      "type": "string",
+      "description": "Stable stream id within a fleet, e.g. adapter."
+    },
+    "max_streams": {
+      "type": "integer",
+      "description": "Budget cap on concurrent streams for a fleet parent."
+    },
+    "streams_completed": {
+      "type": "integer",
+      "default": 0,
+      "description": "Rollup: how many streams reached verified status."
+    },
+    "chain_order": {
+      "type": "integer",
+      "description": "Position in a secretary chain (1-based)."
+    },
+    "chain_specialist": {
+      "type": "string",
+      "description": "Specialist role in a chain — email, insurance, banking, etc."
+    },
+    "chain_state": {
+      "type": "string",
+      "enum": ["active", "queued", "done"],
+      "description": "Sequential chain execution state."
+    },
+    "dedupe_key": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Caller-supplied idempotency key for enqueue (e.g. gh:pr:owner/name:12). Base44 cannot enforce uniqueness, so ControlStore.enqueue runs a deterministic post-create sweep and refuses the losers — exactly one row with this key stays claimable."
+    }
+  },
+  "required": [
+    "goal"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "data.is_public": true
+        },
+        {
+          "data.owner_email": "{{user.email}}"
+        },
+        {
+          "data.workspace_member_emails": { "$in": ["{{user.email}}"] }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": false,
+    "delete": {
+      "data.owner_email": "{{user.email}}"
+    }
+  }
+}

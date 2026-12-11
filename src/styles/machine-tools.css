@@ -1,0 +1,64 @@
+.machine-tools-lead {
+  margin: 0 0 14px;
+  color: var(--muted, #6b7280);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.machine-tool-row {
+  padding: 14px 0;
+  border-top: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+}
+
+.machine-tool-row:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.machine-tool-steps {
+  margin: 12px 0 0;
+  padding: 0 0 0 1.1rem;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted, #6b7280);
+}
+
+.machine-tool-steps li {
+  display: grid;
+  gap: 4px;
+}
+
+.machine-tool-steps strong {
+  color: var(--fg, #111);
+  font-weight: 600;
+}
+
+.machine-tool-steps a {
+  width: fit-content;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cmd-chip {
+  width: fit-content;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.12));
+  border-radius: 6px;
+  background: var(--surface-2, #f6f7f9);
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cmd-chip:hover {
+  border-color: var(--fg, #111);
+}
+
+.machine-tools--compact .machine-tool-row {
+  padding: 10px 0;
+}

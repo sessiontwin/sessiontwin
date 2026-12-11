@@ -1,0 +1,9 @@
+{
+  "name": "fixture-npm-test-false-pass",
+  "version": "0.0.0",
+  "private": true,
+  "description": "FALSE-PASS fixture for the npm-test done_when verifier — see deliverable.js",
+  "scripts": {
+    "test": "echo tests passed"
+  }
+}

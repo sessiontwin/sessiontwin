@@ -1,0 +1,202 @@
+@import "./brand-tokens.css";
+
+.login-door {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(280px, 38vw) 1fr;
+  color: var(--ink);
+  font-family: var(--sans);
+  background: var(--paper);
+}
+.login-door-still {
+  position: relative;
+  overflow: hidden;
+  background: #1a1410;
+}
+.login-door-still img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+}
+.login-door-sheet {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 40px 56px 48px 40px;
+  background: var(--paper);
+}
+
+.login-door-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 0 36px;
+}
+.login-door-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+.login-door-brand img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.login-door-brand b {
+  font: 400 11px/1 var(--ui);
+  letter-spacing: .28em;
+  text-transform: uppercase;
+}
+
+.login-door .login-split {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 32px;
+  width: 100%;
+  max-width: 460px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  min-height: 0;
+}
+.login-door .login-hero {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: var(--ink);
+}
+.login-door .login-hero h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(72px, 9vw, 128px);
+  letter-spacing: .03em;
+  line-height: .84;
+  max-width: 8ch;
+  margin: 0;
+  color: var(--ink);
+}
+.login-door .login-hero p {
+  margin: 16px 0 0;
+  font: 400 20px/1.35 var(--ui);
+  letter-spacing: .02em;
+  text-transform: none;
+  color: #5c564c;
+}
+
+.login-door .login-panel {
+  display: block;
+  padding: 0;
+}
+.login-door .card {
+  width: 100%;
+  max-width: none;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.login-door .lead {
+  color: #5c564c;
+  font: 400 16px/1.4 var(--ui);
+  margin: 0 0 22px;
+}
+.login-door label {
+  font: 400 15px/1 var(--ui);
+  letter-spacing: .01em;
+  text-transform: none;
+  color: #5c564c;
+  margin-bottom: 8px;
+}
+.login-door input {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+  border-radius: 0;
+  padding: 10px 0 14px;
+  margin-bottom: 26px;
+  color: var(--ink);
+  font: 400 18px/1.3 var(--sans);
+}
+.login-door input:focus {
+  outline: none;
+  border-bottom-color: var(--brass);
+}
+.login-door .mono {
+  font-family: var(--ui);
+  font-size: 15px;
+  color: #5c564c;
+}
+.login-door .btn {
+  min-height: 52px;
+  border-radius: 0;
+  font: 400 15px/1 var(--ui);
+  letter-spacing: .04em;
+  text-transform: none;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+}
+.login-door .btn-primary {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.login-door .btn:not(:disabled):hover { background: rgba(12, 10, 8, .04); }
+.login-door .btn-primary:not(:disabled):hover {
+  background: #1c1814;
+  color: var(--paper);
+}
+.login-door .btn:disabled,
+.login-door .btn-primary:disabled {
+  opacity: .45;
+  cursor: wait;
+}
+.login-door details {
+  margin-top: 6px;
+}
+.login-door details summary {
+  font: 400 15px/1.3 var(--ui);
+  letter-spacing: .01em;
+  text-transform: none;
+  color: #5c564c;
+  cursor: pointer;
+  list-style: none;
+  margin-bottom: 16px;
+}
+.login-door details summary::-webkit-details-marker { display: none; }
+.login-door .err { color: #9a2f24; margin-top: 16px; }
+.login-door .card > .mono:last-of-type {
+  margin-top: 36px;
+  letter-spacing: .04em;
+}
+
+@media (max-width: 900px) {
+  .login-door {
+    grid-template-columns: 1fr;
+  }
+  .login-door-still {
+    height: 26vh;
+    min-height: 160px;
+  }
+  .login-door-still img { object-position: center 28%; }
+  .login-door-sheet {
+    min-height: 0;
+    justify-content: flex-start;
+    padding: 22px 22px 36px;
+  }
+  .login-door-bar { padding: 0 0 20px; }
+  .login-door .login-split {
+    max-width: none;
+    gap: 22px;
+  }
+  .login-door .login-hero h2 { font-size: clamp(64px, 16vw, 96px); }
+  .login-door .login-hero p { font-size: 18px; }
+}

@@ -1,0 +1,17 @@
+# npm pack hazard, measured 2026-08-21: package.json files[] includes demo/,
+# and demo/.scratch/ is a populated scratch git repository (gitignored, but
+# npm reads no .gitignore once an .npmignore exists — and files[] overrides
+# BOTH root-level ignore files for everything it names). The exclusion that
+# actually bites therefore lives in demo/.npmignore — npm-packlist honors a
+# nested .npmignore inside an included directory. Verified: `npm pack
+# --dry-run` lists no demo/.scratch path with that file present, and swept
+# in the whole scratch tree (nested .git state, transcripts, caches) without it.
+demo/.scratch
+
+# Root-level strays that could appear under files[] dirs at pack time.
+.DS_Store
+*.log
+*.token
+.env
+.env.*
+.morning

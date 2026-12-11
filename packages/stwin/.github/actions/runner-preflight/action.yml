@@ -1,0 +1,54 @@
+name: runner preflight
+description: >-
+  Refuse to run as root, and give the job a short TMPDIR. Every job in
+  .github/workflows/ci.yml runs this before any step that can produce a verdict;
+  test/ci-pipes-fail-the-step.test.js holds that line.
+
+# One definition, so seven jobs cannot drift apart. These steps lived inline in
+# the `test` job only, and every other job (demo, unattended, twin, chaos,
+# chaos-nightly, product) ran under whatever identity and temp directory the
+# runner happened to give it.
+#
+# A composite action does not inherit `defaults.run.shell` from the workflow,
+# so each step names its shell. It is spelled out in full rather than as
+# `shell: bash` (which GitHub also runs with pipefail) so that a reader, and the
+# test, can see the flags without knowing GitHub's shell table.
+
+runs:
+  using: composite
+  steps:
+    # GitHub-hosted runners run steps as the unprivileged `runner` user. Root
+    # bypasses file permissions, and the suite's permission and write-deny
+    # tests assume it cannot. Run as root in a container on 2026-10-20, eight
+    # tests went red (recorded as that environment's baseline, not traced one
+    # by one), and a test that relies on a denied write can as easily pass
+    # for the wrong reason. If a job is ever moved to a container or a
+    # self-hosted runner that runs as root, it must refuse rather than report
+    # a verdict taken under the wrong identity.
+    # Fail-closed on the probe too: an `id` that prints nothing or garbage
+    # is not "not root", it is "cannot tell".
+    - name: refuse to run as root
+      shell: bash --noprofile --norc -eo pipefail {0}
+      run: |
+        uid=$(id -u)
+        case "$uid" in
+          ''|*[!0-9]*) echo "::error::id -u printed '$uid', not a uid; cannot tell whether this is root"; exit 1 ;;
+          0) echo "::error::this job is running as root (uid 0); its verdict would not be the one a user's machine gives"; exit 1 ;;
+        esac
+        echo "running as uid $uid ($(id -un))"
+    # A short TMPDIR. macOS runners hand out /var/folders/…/T/, and the
+    # participant channel listens on a unix socket under a temp home
+    # (src/participant-channel.js, `channel.sock`); a socket path longer than
+    # sun_path (104 bytes on macOS) cannot be bound. Probed, not assumed: a
+    # directory nothing can create in is refused here, not discovered later
+    # as a scatter of unrelated red tests. Written to $GITHUB_ENV, so it holds
+    # for every later step of the job that called this action.
+    - name: short TMPDIR
+      shell: bash --noprofile --norc -eo pipefail {0}
+      run: |
+        d=/tmp/stwin-ci
+        mkdir -p "$d"
+        probe=$(mktemp -d "$d/probe.XXXXXX")
+        rmdir "$probe"
+        echo "TMPDIR=$d" >> "$GITHUB_ENV"
+        echo "TMPDIR=$d"

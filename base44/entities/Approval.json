@@ -1,0 +1,144 @@
+{
+  "name": "Approval",
+  "type": "object",
+  "title": "Approval",
+  "description": "The runtime stopping to ask. It should be rare by construction: the worker asks only where policy has no rule and the Twin has no precedent. An approval queue that fills up is the system failing at its actual job, which is letting you stay away.",
+  "properties": {
+    "mission_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace_id": {
+      "type": "string",
+      "description": "Denormalised workspace scope so OS can discover open payment gates without loading every mission."
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Usually approve/deny, sometimes a real choice between two routes."
+    },
+    "risk": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "medium"
+    },
+    "pattern": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "A normalised shape of this question — the key the Twin learns against. Two 'delete N files' questions share a pattern even when N differs."
+    },
+    "answered": {
+      "type": "boolean",
+      "default": false
+    },
+    "answer": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "answered_by": {
+      "type": "string",
+      "enum": [
+        "human",
+        "twin",
+        "policy"
+      ],
+      "description": "Recorded so that 'the Twin decided this' is always visible and reversible, never silent."
+    },
+    "twin_confidence": {
+      "type": "object",
+      "description": "When the Twin answered: how many prior decisions it matched, and what they were. A confidence with no sample behind it is a number nobody should act on."
+    },
+    "answered_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "answered_by_email": {
+      "type": "string",
+      "description": "WHICH human answered, when `answered_by` is `human`. `answered_by` says a person decided; it never said which one, and a shared workspace is exactly where that matters — any member may answer, so the mission's `owner_email` is not the decider and must never be shown as one. Company Memory folds this row into a precedent the company later acts on, and §22 requires that precedent to keep its provenance. Absent on every row answered before this field existed, and absent by construction for `twin` and `policy` answers: the display says UNKNOWN rather than naming a plausible person."
+    },
+    "original_answered_by_email": {
+      "type": "string",
+      "description": "The real answerer, parked here at publish so unpublish can restore it after redaction — the same one-way disclosure rule `original_owner_email` follows, for the same reason: a published mission is world-readable, and row rules cannot withhold a single field."
+    },
+    "step_seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The seq of the worker's approval-request step this row answers. Without it a cron running every minute cannot tell an already-raised question from a new one, and would re-raise the same question forever."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised from the mission, for the same reason as Step: without it, one user's pending decisions are readable by every other user."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the mission's workspace members, denormalised so a teammate can see and answer a pending decision without a join RLS cannot express."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when member strip/heal is current."
+    },
+    "original_owner_email": {
+      "type": "string",
+      "description": "The real owner, parked here at publish so unpublish can restore the owner's access after redaction."
+    },
+    "is_public": {
+      "type": "boolean",
+      "default": false,
+      "description": "Marks one mission as a public exhibit. Anonymous visitors can read it and nothing else — the owner rule still governs every other row. This exists because the first deployed page replayed a script: a visitor saw a mission that had happened to somebody, sometime, and could check none of it. A real mission they can audit themselves is a different claim."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["operational", "payment", "judgment"],
+      "default": "operational",
+      "description": "payment and judgment approvals block the founder and enter the one judgment queue; operational are the routine worker questions the Twin may answer, and are auto-handled in v1 chains. `judgment` is what a Super Agent raises when it has run out of safe moves — an unverified close, a worker that vanished mid-flight, recovery exhausted. It is a third value rather than a widening of `operational` because promoting every routine worker question into the founder's queue would fill the one list this product exists to keep short."
+    },
+    "objective_id": {
+      "type": "string",
+      "description": "The Objective this escalation belongs to, when a Super Agent raised it. The row still names a mission — `answer` needs one to authorise against — but the objective is what the founder is actually deciding about, and the next tick reads its own open escalations by this field."
+    },
+    "raised_by": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "Which principal asked. `super-agent://<department>` for the management layer, absent for the runtime's own worker questions. Recorded so a founder can tell a manager's escalation from a worker's."
+    }
+  },
+  "required": [
+    "mission_id",
+    "question"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "data.is_public": true
+        },
+        {
+          "data.owner_email": "{{user.email}}"
+        },
+        {
+          "data.workspace_member_emails": { "$in": ["{{user.email}}"] }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

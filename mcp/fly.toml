@@ -1,0 +1,40 @@
+app = "sessiontwin-mcp"
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  MCP_PORT = "8787"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  # ONE MACHINE, ALWAYS ON (CTO decision 2026-10-03). The OAuth/login store
+  # lives in one process's memory (src/oauth/store.js STORE_SCOPE = "process"),
+  # so an idle stop of the only machine logs every user out, and a second
+  # machine would not share its clients. Fly keeps min_machines_running
+  # machines running in the primary region when auto_stop_machines is "stop"
+  # (https://docs.fly.io/reference/configuration), so the last machine is never
+  # auto-stopped. Deploys stay --ha=false. Checked by bin/ready.mjs.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+    # The app refuses any Host allowedMcpHosts() does not name (DNS-rebinding
+    # protection), and fly's checker is reported to send the machine's private
+    # address. Name the fly.dev host, which allowedMcpHosts() always admits.
+    # Fly documents that these headers are passed with the check call; that a
+    # Host entry replaces the checker's own Host is NOT in its docs, so
+    # bin/ready.mjs reports this item UNVERIFIED, never READY.
+    headers = { Host = "sessiontwin-mcp.fly.dev" }
+
+[deploy]
+  strategy = "rolling"

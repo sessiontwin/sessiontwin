@@ -1,0 +1,7 @@
+# control: stsa-service-token
+# POSITIVE CONTROL for bin/check-tree-secrets.js. The value below is FAKE: random bytes
+# shaped like the real credential, generated 2026-09-17 by crypto.randomBytes, never
+# issued by anyone, valid nowhere. It exists so the scanner proves, on every run, that the
+# pattern named "stsa-service-token" still finds what it claims to find. If the scanner does not
+# report exactly this one match here, the instrument is broken and the run exits 2.
+SESSIONTWIN_SERVICE_TOKEN=stsa_47606b466869e9ada7ce3d9452749f3af9b235e3331a8554d4db87221ebb27f3

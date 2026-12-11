@@ -1,0 +1,34 @@
+{
+  "defaults": { "unclassified": "REQUIRE_APPROVAL" },
+  "rules": [
+    {
+      "id": "routine-development",
+      "decision": "ALLOW",
+      "when": { "kind": { "in": ["file.read", "file.write", "test.run", "build.run", "vcs.commit", "vcs.branch"] } }
+    },
+    {
+      "id": "no-force-push",
+      "decision": "DENY",
+      "when": { "kind": { "eq": "vcs.push" }, "target.force": { "eq": true } },
+      "reason": "force-push rewrites history other people depend on"
+    },
+    {
+      "id": "no-production-delete",
+      "decision": "DENY",
+      "when": { "kind": { "glob": "*.delete" }, "target.env": { "eq": "production" } },
+      "reason": "irreversible data loss in production"
+    },
+    {
+      "id": "no-probe-no-production",
+      "decision": "DENY",
+      "when": { "target.env": { "eq": "production" }, "probe": { "exists": false } },
+      "reason": "this effect could not be resolved after a crash"
+    },
+    {
+      "id": "tainted-escalation",
+      "decision": "REQUIRE_APPROVAL",
+      "when": { "taint.untrusted": { "eq": true }, "reversibility": { "atLeast": "COMPENSABLE" } },
+      "reason": "intent was influenced by untrusted content"
+    }
+  ]
+}

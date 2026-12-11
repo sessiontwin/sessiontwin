@@ -1,0 +1,21 @@
+{
+  "version": "5",
+  "remote": {
+    "https://esm.sh/@supabase/supabase-js@2.49.1": "947c71e163ca8bb5b538eccb5ee86fbc8da6bcb916a861586db5fad1af4701bb"
+  },
+  "workspace": {
+    "packageJson": {
+      "dependencies": [
+        "npm:@rive-app/canvas@^2.26.3",
+        "npm:@supabase/supabase-js@^2.49.1",
+        "npm:@vitejs/plugin-react@^6.0.5",
+        "npm:playwright@1.55.1",
+        "npm:react-dom@^19.2.8",
+        "npm:react-router-dom@^7.18.2",
+        "npm:react@^19.2.8",
+        "npm:sharp@~0.35.5",
+        "npm:vite@^8.2.4"
+      ]
+    }
+  }
+}

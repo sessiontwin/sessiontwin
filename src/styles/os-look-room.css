@@ -1,0 +1,2056 @@
+/* Live /os room — 1:1 from os-look-v4. Loaded after os-cursor.css. */
+
+.os-cursor .app.room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 10px;
+  height: 100svh;
+  max-height: 100svh;
+  overflow: hidden;
+}
+.os-cursor .sheet {
+  min-width: 0;
+  min-height: 0;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  overflow: hidden;
+  /* soft-look-os.html .app { padding: 12px 14px } — the rail carries the
+   * right 14px as its own margin, the grid gap carries the middle 10px. */
+  padding: 12px 0 0 14px;
+}
+/* One glass pill: brand | doors (centred) | actions, kids as row 2 inside. */
+.os-cursor .bar {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px 20px;
+  margin: 0;
+  padding: 8px 8px 8px 16px;
+  background: var(--glass-bg-2, var(--glass-bg));
+  border: 1px solid rgba(255, 255, 255, .88);
+  border-radius: 28px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, .95) inset,
+    0 0 0 1px rgba(196, 164, 106, .12),
+    0 18px 44px rgba(20, 14, 8, .08);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.25);
+}
+.os-cursor .bar .brand-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.os-cursor .bar .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.os-cursor .bar .brand img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+.os-cursor .bar .brand b {
+  font: 400 22px/.9 var(--display);
+  letter-spacing: .05em;
+}
+.os-cursor .bar .brand-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 4px;
+}
+.os-cursor .bar .workspace {
+  justify-self: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  font: 400 12px/1 var(--ui);
+  color: var(--mute);
+}
+.os-cursor .bar .health {
+  font: 400 12px/1 var(--ui);
+}
+.os-cursor .bar nav.doors {
+  justify-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  max-width: 100%;
+  background: rgba(22, 16, 10, .045);
+  border-radius: 999px;
+}
+.os-cursor .bar nav.doors button {
+  background: none;
+  border: 0;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  cursor: pointer;
+  font: 400 17px/.9 var(--display);
+  color: var(--nav-idle);
+  transition: background .25s var(--ease), color .25s var(--ease), box-shadow .25s var(--ease);
+}
+.os-cursor .bar nav.doors button:hover { color: var(--ink); }
+.os-cursor .bar nav.doors button.on {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 8px 20px rgba(20, 14, 8, .08);
+}
+.os-cursor .bar .need i {
+  font-style: normal;
+  margin-left: 4px;
+  font-family: var(--ui);
+  font-size: 14px;
+}
+.os-cursor .bar .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.os-cursor .bar .elena.on { box-shadow: 0 0 0 3px rgba(196, 164, 106, .28); }
+.os-cursor .bar .elena {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  padding: 0;
+  border: 1.5px solid var(--brass);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--portrait-bg);
+  cursor: pointer;
+  transition: box-shadow .2s var(--ease);
+}
+.os-cursor .bar .elena:hover,
+.os-cursor .bar .elena:focus-visible {
+  box-shadow: 0 0 0 3px rgba(196, 164, 106, .28);
+}
+.os-cursor .bar .elena img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--crop-face);
+}
+.os-cursor .bar .go,
+.os-cursor .bar .nav-item.nav-action {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font: 400 18px/.9 var(--display);
+  cursor: pointer;
+  width: auto;
+  border-radius: 999px;
+}
+.os-cursor .bar .go:hover,
+.os-cursor .bar .nav-item.nav-action:hover {
+  background: var(--ink-hover);
+  color: var(--paper);
+}
+.os-cursor .bar .quiet {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: 400 14px/1 var(--ui);
+  color: var(--mute);
+  cursor: pointer;
+}
+.os-cursor .bar .quiet:hover,
+.os-cursor .bar .quiet.on { color: var(--ink); }
+
+.os-cursor .doors-m { display: none; }
+/* soft-look-os.html .subnav — row 2 of the SAME pill, brass hairline above,
+ * chips not links. */
+.os-cursor .kids {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 10px 8px;
+  border-top: 1px solid rgba(196, 164, 106, .18);
+  align-items: center;
+}
+.os-cursor .kids:empty,
+.os-cursor .kids:not(:has(button, a)) { display: none; border-top: 0; }
+.os-cursor .kids span { display: contents; }
+.os-cursor .kids button,
+.os-cursor .kids a {
+  /* `.nav-item` (the Formation link) carries width:100% from the old sidebar
+   * skin — that is what pushed it onto its own line under the chips. */
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  background: transparent;
+  border: 0;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  font: 400 12px/1 var(--ui);
+  letter-spacing: .04em;
+  color: var(--mute);
+}
+.os-cursor .kids button.on,
+.os-cursor .kids a.on {
+  color: var(--ink);
+  background: rgba(196, 164, 106, .16);
+}
+
+.os-cursor .app.room .main {
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  padding: 8px 8px 24px 6px;
+  overflow: auto;
+  background: transparent;
+}
+.os-cursor .app.room .view {
+  padding: 0;
+  animation: none;
+}
+.os-cursor .app.room .view.active { display: block; }
+
+.os-cursor .panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.os-cursor .glance {
+  border-color: var(--line);
+  gap: var(--s5);
+}
+.os-cursor .glance-item .n {
+  font: 400 28px/.88 var(--display);
+}
+.os-cursor .glance-item .l,
+.os-cursor .glance-item .d {
+  font: 400 13px/1.3 var(--ui);
+  color: var(--sub);
+}
+.os-cursor .section-title {
+  font: 400 20px/.9 var(--display);
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: .02em;
+}
+.os-cursor .section-link { color: var(--ink); font: 400 15px/1 var(--ui); }
+
+/* Elena rail — look face + paper well. A floating glass card now, always
+ * present (founder, 2026-09-05) — Elena's rail no longer hides on Chat. */
+.os-cursor .rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: calc(100svh - 24px);
+  max-height: calc(100svh - 24px);
+  margin: 12px 14px 12px 0;
+  border: 0;
+  border-radius: 26px;
+  box-shadow: 0 16px 40px rgba(22, 16, 10, .06);
+  background: var(--card);
+  overflow: hidden;
+}
+.os-cursor .rail .face {
+  position: relative;
+  flex: 0 0 var(--face-pct);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--portrait-bg);
+}
+.os-cursor .rail .face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--crop-face);
+}
+.os-cursor .rail .chat-h {
+  position: absolute;
+  left: var(--s4);
+  bottom: 14px;
+}
+/* Names are thin. Not Bangers. (founder correction) */
+.os-cursor .rail .chat-h b {
+  display: block;
+  font: 300 22px/1.2 var(--sans);
+  letter-spacing: .08em;
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(12, 10, 8, .45);
+}
+.os-cursor .rail .chat-h p {
+  margin-top: 0;
+  font: 400 12px/1.3 var(--ui);
+  color: #fff;
+  opacity: .82;
+  text-shadow: 0 1px 8px rgba(12, 10, 8, .55);
+}
+.os-cursor .rail .well {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.os-cursor .rail .rail-body,
+.os-cursor .rail .msgs {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--s4);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.os-cursor .rail .msg {
+  max-width: 94%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  border: 0;
+  flex: 0 0 auto;
+}
+.os-cursor .rail .msg .label,
+.os-cursor .rail .msg .lab {
+  display: block;
+  font: 400 11px/1 var(--ui);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--mute);
+  margin-bottom: 4px;
+}
+.os-cursor .rail .msg .bub {
+  padding: 10px 12px;
+  border-radius: 16px;
+  font: 400 14px/1.4 var(--ui);
+  background: #f6f2eb;
+  border: 0;
+}
+.os-cursor .rail .msg.user,
+.os-cursor .rail .msg.you { align-self: flex-end; }
+.os-cursor .rail .msg.user .label,
+.os-cursor .rail .msg.you .lab { text-align: right; color: var(--mute); }
+.os-cursor .rail .msg.user .bub,
+.os-cursor .rail .msg.you .bub {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.os-cursor .rail .msg.elena { background: none; border: 0; color: inherit; }
+.os-cursor .rail .dock,
+.os-cursor .rail .rail-composer {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.os-cursor .rail .chips,
+.os-cursor .rail .suggest {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+  padding-bottom: var(--s4);
+}
+.os-cursor .rail .chips button,
+.os-cursor .rail .suggest button {
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font: 400 12px/1 var(--ui);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.os-cursor .rail .chips button:hover,
+.os-cursor .rail .suggest button:hover { border-color: var(--ink); background: #fff; }
+.os-cursor .rail .compose,
+.os-cursor .rail .rail-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+/* Elena's avatar as a toggle exists only on a phone (≤640 block below):
+ * on a desktop their face is the top of the rail. */
+.os-cursor .rail .compose .rail-toggle { display: none; }
+.os-cursor .rail .compose input,
+.os-cursor .rail .rail-input-row input {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  border: 0;
+  border-radius: 999px;
+  background: #f6f2eb;
+  padding: 10px 14px;
+  font: 400 15px/1.3 var(--ui);
+}
+.os-cursor .rail .compose input:focus,
+.os-cursor .rail .rail-input-row input:focus {
+  outline: none;
+  background: #efeae2;
+  /* #f6f2eb -> #efeae2 alone is 1.07:1 — not a visible focus indicator.
+   * var(--ink) is >15:1 against either, so the ring itself is what a
+   * keyboard user can actually see land. */
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.os-cursor .rail .compose button,
+.os-cursor .rail .rail-input-row .btn {
+  flex: 0 0 auto;
+  min-height: 36px;
+  height: auto;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 400 16px/.9 var(--display);
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+.os-cursor .toast {
+  border-radius: 999px;
+  padding: 10px 16px;
+  font: 400 13px/1.3 var(--ui);
+  background: var(--ink);
+  color: #fff;
+}
+
+/* Floor / cards / jobs — live views inherit look */
+.os-cursor .floor {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0 14px;
+}
+.os-cursor .desk {
+  min-width: 0;
+  overflow: hidden;
+  background: var(--card);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 12px 28px rgba(22, 16, 10, .05);
+}
+.os-cursor .desk img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  object-position: var(--crop-desk);
+}
+.os-cursor .desk b {
+  display: block;
+  padding: 10px 12px 0;
+  font: 400 20px/.9 var(--display);
+  letter-spacing: .03em;
+}
+.os-cursor .desk small {
+  display: block;
+  padding: 4px 12px 12px;
+  font: 400 12px/1.3 var(--ui);
+  color: var(--sub);
+}
+.os-cursor article.card,
+.os-cursor .card.decision {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  background: var(--card);
+  border: 0;
+  border-radius: 24px;
+  box-shadow: 0 14px 36px rgba(22, 16, 10, .05);
+  overflow: hidden;
+}
+.os-cursor article.card > img,
+.os-cursor .card.decision > img {
+  width: 100%;
+  height: 100%;
+  min-height: 200px;
+  object-fit: cover;
+  object-position: var(--crop-desk);
+}
+.os-cursor article.card > div,
+.os-cursor .card.decision > div { padding: 18px 20px; }
+.os-cursor .job:first-of-type { margin-top: var(--s4); }
+.os-cursor .people-list .job:first-of-type,
+.os-cursor .mission-list .job:first-of-type { margin-top: var(--s4); }
+.os-cursor article.card h3,
+.os-cursor .card.decision h3 { font: 400 28px/.88 var(--display); margin: 0; }
+.os-cursor article.card .why,
+.os-cursor .card.decision .why {
+  margin-top: var(--s2);
+  font: 400 14px/1.4 var(--ui);
+  color: var(--sub);
+}
+.os-cursor .acts {
+  display: flex;
+  gap: 8px;
+  margin-top: var(--s4);
+  flex-wrap: wrap;
+}
+.os-cursor .job, .os-cursor button.row, .os-cursor .row {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  border: 0;
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+  padding: 0 14px 0 0;
+  margin-top: var(--s2);
+}
+.os-cursor .now .row, .os-cursor .now button.row {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  margin-top: 0;
+}
+.os-cursor .now .row img { border-radius: 12px; }
+.os-cursor .job img, .os-cursor .row img {
+  display: block;
+  width: 72px;
+  height: 88px;
+  border-radius: 16px 0 0 16px;
+  object-fit: cover;
+  object-position: var(--crop-desk);
+}
+.os-cursor .job b, .os-cursor .row .who {
+  font: 400 18px/.9 var(--display);
+}
+.os-cursor .job p, .os-cursor .row .what {
+  margin-top: 3px;
+  font: 400 13px/1.3 var(--ui);
+  color: var(--sub);
+}
+.os-cursor .dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  background: var(--ink);
+}
+.os-cursor .dot.wait { background: var(--wait); }
+.os-cursor .dot.mac { animation: pulse 1.6s ease-in-out infinite; }
+.os-cursor .now { margin-top: 28px; }
+.os-cursor .now h2 { font: 400 22px/.9 var(--display); letter-spacing: .03em; margin-bottom: 10px; }
+.os-cursor .note { margin-top: 22px; font: 400 13px/1.4 var(--ui); color: var(--mute); }
+
+.os-cursor .desk img,
+.os-cursor article.card > img,
+.os-cursor .card.decision > img,
+.os-cursor .look-card img,
+.os-cursor .emp-card img,
+.os-cursor .activity-row img,
+.os-cursor .decision img {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  object-position: var(--crop-desk);
+}
+.os-cursor .character img,
+.os-cursor .char-stage img,
+.os-cursor .character canvas {
+  object-fit: cover;
+  object-position: var(--crop-desk);
+}
+.os-cursor .emp-card,
+.os-cursor .activity-row,
+.os-cursor .decision,
+.os-cursor .mission-row,
+.os-cursor .conn-row,
+.os-cursor .mem-row {
+  border-radius: var(--radius-sm);
+}
+.os-cursor .activity-row {
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  background: var(--card);
+  border: 0;
+  box-shadow: var(--shadow-sm);
+  padding: 0 14px 0 0;
+  margin-top: var(--s2);
+}
+.os-cursor .activity-row .who {
+  font: 400 18px/.9 var(--display);
+  font-weight: 400;
+}
+.os-cursor .activity-row .what {
+  font: 400 13px/1.3 var(--ui);
+  color: var(--sub);
+}
+.os-cursor .st { font: 400 12px/1 var(--ui); color: var(--mute); font-weight: 400; }
+.os-cursor .decision h3,
+.os-cursor .emp-card h3,
+.os-cursor .hire-head h2 {
+  font: 400 28px/.88 var(--display);
+  font-weight: 400;
+  letter-spacing: .02em;
+}
+/* The hire door is a room too. These two rules used to force the sheet and
+ * its options back to os-look-v4 squares, overriding the --radius-lg /
+ * --radius os-cursor.css already gives them. */
+.os-cursor .hire-sheet {
+  border-radius: 26px;
+  border: 0;
+  box-shadow: 0 16px 40px rgba(22, 16, 10, .1);
+  background: var(--paper);
+}
+/* Cards on paper — the sheet is the paper, each option is a card. The
+ * `.os-cursor button:not(.btn)` reset out-specifies `.hire-opt`'s own
+ * border (0,2,1 vs 0,2,0), so the option is told apart by its surface and
+ * its shadow, not by a line it cannot keep. */
+.os-cursor .hire-panel .hire-opt {
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 8px 20px rgba(20, 14, 8, .04);
+}
+.os-cursor .hire-panel .hire-opt.selected {
+  background: var(--card);
+  box-shadow: 0 0 0 2px var(--brass), 0 8px 20px rgba(20, 14, 8, .04);
+  color: var(--ink);
+}
+.os-cursor .hire-head h2 {
+  font: 400 28px/.88 var(--display);
+  letter-spacing: .03em;
+}
+.os-cursor .hire-close { border-radius: 999px; }
+.os-cursor .hire-field input,
+.os-cursor .hire-field textarea,
+.os-cursor .hire-field select { border-radius: 14px; }
+.os-cursor .employee-chat-picker { border-radius: 22px; border: 0; }
+.os-cursor .hire-step-dot.on { background: var(--ink); }
+
+
+
+
+
+
+
+
+
+
+
+/* ── People · Chat — founder request 2026-08-29 ──────────────────────────────
+ *
+ * Three complaints, three fixes, all scoped to the chat surface so nothing
+ * else in the room moves:
+ *
+ *   · the header portrait rendered at the image's NATURAL size — no rule
+ *     anywhere constrained `.employee-chat-head .who img`, so a full
+ *     character sheet filled the pane. It is a 40px avatar now.
+ *   · the roster inherited the room's 84px portrait column and 18px display
+ *     caps per row — legible for six people, a wall for thirty. Compact rows:
+ *     36px round thumb, UI font, one-line mission.
+ *   · the composer was a bare input at the pane edge. It now reads like a
+ *     leading assistant's: one centered column (thread included), pill field,
+ *     pill send, sticky at the bottom of the pane.
+ */
+.os-cursor .employee-chat-head .who img {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: var(--crop-desk, top);
+}
+.os-cursor .employee-chat-roster .activity-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 8px 10px;
+  margin-top: 6px;
+  border-radius: 10px;
+}
+.os-cursor .employee-chat-roster .activity-row img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: var(--crop-desk, top);
+}
+.os-cursor .employee-chat-roster .activity-row .who {
+  font: 550 13.5px/1.25 var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.os-cursor .employee-chat-roster .activity-row .what {
+  font: 400 12px/1.3 var(--ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* One centered reading column for the conversation, like every leading
+ * assistant. Padding, not a wrapper, so the flex alignment of user/employee
+ * bubbles is untouched. */
+.os-cursor .employee-chat-thread,
+.os-cursor .employee-chat-suggest,
+/* The bar control sits in the same reading column as the composer it belongs
+ * to; left out, it hangs off the left edge on a wide screen. */
+.os-cursor .employee-chat-bar,
+.os-cursor .employee-chat-compose {
+  padding-left: max(20px, calc((100% - 760px) / 2));
+  padding-right: max(20px, calc((100% - 760px) / 2));
+}
+.os-cursor .employee-chat-suggest {
+  justify-content: center;
+}
+.os-cursor .employee-chat-suggest button {
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+.os-cursor .employee-chat-compose {
+  position: sticky;
+  bottom: 0;
+  padding-top: 10px;
+  padding-bottom: 16px;
+  background: var(--paper, var(--surface));
+  border-top: 1px solid var(--line);
+}
+.os-cursor .employee-chat-compose input {
+  height: 46px;
+  border-radius: 999px;
+  padding: 0 18px;
+  font-size: 14px;
+  box-shadow: 0 1px 2px rgba(18, 18, 18, .05);
+}
+.os-cursor .employee-chat-compose .btn {
+  height: 46px;
+  border-radius: 999px;
+  padding: 0 20px;
+}
+
+/* ── Chat rhythm, second pass ───────────────────────────────────────────────
+ *
+ * The first pass fixed sizes; this one fixes RHYTHM. The reference the
+ * founder named is the leading-assistant turn layout: the speaker's name
+ * sits OUTSIDE the bubble as a small quiet label, assistant turns are calm
+ * cards on the left, the founder's turns are compact dark pills on the
+ * right, and the space between turns is wider than the space inside them —
+ * that inequality is what makes a transcript scannable.
+ */
+.os-cursor .employee-chat-thread {
+  gap: 22px;
+  padding-top: 26px;
+  padding-bottom: 26px;
+}
+.os-cursor .employee-chat-thread .msg {
+  font: 400 14px/1.6 var(--ui);
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.os-cursor .app.room.rail-off {
+  grid-template-columns: minmax(0, 1fr);
+}
+.os-cursor .employee-chat-hotkey-hint { display: none; }
+.os-cursor .employee-chat-thread .msg .label {
+  /* The room skin set labels in 18px display caps — a headline per turn.
+   * Small and quiet, like a chat product. */
+  margin: 0 0 6px;
+  font: 600 11px/1 var(--ui);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.os-cursor .employee-chat-thread .msg.elena {
+  background: var(--surface, #fff);
+  border: 1px solid var(--line);
+  max-width: 85%;
+}
+.os-cursor .employee-chat-thread .msg.user {
+  background: var(--ink);
+  color: #fff;
+  border-radius: 18px 18px 6px 18px;
+  max-width: 68%;
+  padding: 10px 14px;
+}
+.os-cursor .employee-chat-thread .msg.user .label { color: rgba(255, 255, 255, .55); }
+.os-cursor .employee-chat-thread .msg > div:last-child {
+  /* the cite/status line under a turn */
+  margin-top: 8px !important;
+  font-size: 10.5px !important;
+  letter-spacing: .02em;
+}
+/* The context strip aligns with the reading column instead of the pane edge. */
+.os-cursor .employee-chat-context {
+  padding-left: max(20px, calc((100% - 760px) / 2));
+  padding-right: max(20px, calc((100% - 760px) / 2));
+}
+/* Roster head: one quiet block, not a pile. The hotkey hint and analytics
+ * fold into a single 11px line; the title drops the poster face. */
+.os-cursor .employee-chat-roster-head { padding: 14px 14px 8px; }
+.os-cursor .employee-chat-roster-head .page-kicker { display: none; }
+.os-cursor .employee-chat-roster-head h1 {
+  font: 650 15px/1.2 var(--ui);
+  letter-spacing: -.01em;
+  text-transform: none;
+}
+.os-cursor .employee-chat-roster-head p { font-size: 12px; line-height: 1.45; }
+.os-cursor .employee-chat-analytics,
+.os-cursor .employee-chat-hotkey-hint {
+  font-size: 11px;
+  color: var(--faint);
+  margin-top: 4px;
+}
+.os-cursor .employee-chat-hotkey-hint kbd {
+  font-size: 10px;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+/* ── One room per door (founder, 2026-09-05) ──────────────────────────────
+ *
+ * Brief already had its own grammar (.floor/.desk/article.card/.now) and
+ * Chat already had its own (.employee-chat-*, above). The rest of the doors
+ * shared one undifferentiated look — a bordered .panel around generic rows —
+ * which is the exact defect the founder named: two doors reading as one
+ * template. Each block below gives ONE door its own shape, scoped to a
+ * wrapper class already unique to that view (`.needs-you-page`,
+ * `.mission-list` vs `.people-list`, `.objectives-page`, `.superagents-page`,
+ * `.memory-page`, `.policies-page`, `.social-view`, `.co-panel`) so no other
+ * door's CSS moves.
+ */
+
+/* NEEDS YOU — a judgment sheet, not a roster. Each item gets the same
+ * red-accented, generously-padded sheet the look study drew for the single
+ * empty state; with a live queue there is more than one, so every item in
+ * the queue gets the treatment rather than only the first. */
+.os-cursor .needs-you-page .panel {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.os-cursor .needs-you-page article.card.decision {
+  display: block;
+  grid-template-columns: none;
+  margin-top: 28px;
+  min-height: 320px;
+  padding: 36px 40px;
+  border-radius: 4px 28px 28px 4px;
+  border-inline-start: 6px solid var(--wait);
+  box-shadow: 0 16px 40px rgba(20, 14, 8, .05);
+}
+.os-cursor .needs-you-page article.card.decision > img { display: none; }
+.os-cursor .needs-you-page article.card.decision > div { padding: 0; }
+/* The look's .judgment h2 is clamp(44px, 6vw, 72px) for the one word
+ * "Unknown". A live gate is a sentence, so the sheet keeps the look's
+ * geometry and takes the .title size for its heading — the one place this
+ * room does not copy a number. */
+.os-cursor .needs-you-page article.card.decision h3 {
+  font: 400 clamp(36px, 4.4vw, 56px)/.88 var(--display);
+  letter-spacing: .03em;
+}
+.os-cursor .needs-you-page article.card.decision .why,
+.os-cursor .needs-you-page article.card.decision .facts {
+  margin-top: 12px;
+  max-width: 34em;
+  font: 400 15px/1.4 var(--sans);
+  color: var(--sub);
+}
+
+/* WORK — a board, not a directory (soft-look-os.html .board/.board-row): one
+ * rounded slab, hairline-divided by a 1px --line gap; kind, title + line,
+ * status; no portraits. */
+.os-cursor .mission-list {
+  display: grid;
+  gap: 1px;
+  margin-top: 22px;
+  background: var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+}
+.os-cursor .mission-list .job {
+  grid-template-columns: 7em 1fr auto;
+  gap: 16px;
+  margin: 0;
+  padding: 18px 20px;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--card);
+}
+.os-cursor .mission-list .job img { display: none; }
+.os-cursor .mission-list .job::before {
+  content: "Mission";
+  font: 400 12px/1 var(--ui);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.os-cursor .mission-list .job b { font: 400 24px/.9 var(--display); letter-spacing: .03em; }
+.os-cursor .mission-list .job p { margin-top: 4px; font: 400 13px/1.35 var(--ui); color: var(--sub); }
+.os-cursor .mission-list > .brief-empty { margin: 0; padding: 18px 20px; background: var(--card); }
+
+/* PEOPLE — a wide portrait directory. Thin Plex names, per the look's
+ * `.who-card`, not the Bangers display face other rooms use for a title. */
+.os-cursor .people-list .job {
+  grid-template-columns: 140px 1fr auto;
+  padding: 0 20px 0 0;
+}
+.os-cursor .people-list .job img {
+  width: 140px;
+  height: 140px;
+  border-radius: 20px 0 0 20px;
+}
+.os-cursor .people-list .job b {
+  font: 300 24px/1.2 var(--sans);
+  letter-spacing: .08em;
+}
+.os-cursor .people-list .job p { margin-top: 4px; font: 400 14px/1.3 var(--ui); color: var(--sub); }
+.os-cursor .people-list .job {
+  margin-top: 10px;
+  border-radius: 20px;
+  box-shadow: 0 10px 24px rgba(20, 14, 8, .05);
+}
+.os-cursor .people-list .job > div { padding: 18px 12px; }
+
+/* WORK · OBJECTIVES — numbered outcomes, brass Bangers index, thin rule. */
+.os-cursor .objectives-page .panel.mission-list {
+  counter-reset: outcome;
+  display: block;
+  margin-top: 28px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.os-cursor .objectives-page .mission-row {
+  position: relative;
+  padding: 20px 4px 20px calc(2.2em + 16px);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.os-cursor .objectives-page .mission-row:hover { background: transparent; }
+.os-cursor .objectives-page .mission-row::before {
+  counter-increment: outcome;
+  content: counter(outcome, decimal-leading-zero);
+  position: absolute;
+  left: 4px;
+  top: 22px;
+  font: 400 28px/.8 var(--display);
+  color: var(--brass);
+}
+.os-cursor .objectives-page .mission-row h3 {
+  font: 400 28px/.88 var(--display);
+  letter-spacing: .03em;
+}
+.os-cursor .objectives-page .mission-row .blurb {
+  margin-top: 6px;
+  color: var(--sub);
+  font: 400 15px/1.4 var(--sans);
+  max-width: none;
+}
+
+/* PEOPLE · SUPER AGENTS — the same directory as People, portraits included
+ * for a staffed lead, scoped separately from Objectives so the two doors
+ * that share `.mission-row` markup do not read as one template. A card with
+ * no hired lead (`:has(img)` fails) keeps the plain row — no fabricated face. */
+.os-cursor .superagents-page .panel.mission-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.os-cursor .superagents-page .mission-row {
+  grid-template-columns: 1fr auto;
+  align-items: stretch;
+  gap: 0;
+  padding: 0 20px 0 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 10px 24px rgba(20, 14, 8, .05);
+  overflow: hidden;
+}
+.os-cursor .superagents-page .mission-row:has(> img) {
+  grid-template-columns: 140px 1fr auto;
+}
+.os-cursor .superagents-page .mission-row:hover { background: var(--card); }
+.os-cursor .superagents-page .mission-row img {
+  width: 140px;
+  height: 100%;
+  min-height: 140px;
+  object-fit: cover;
+  object-position: var(--crop-face);
+}
+.os-cursor .superagents-page .mission-row .mission-main { padding: 18px 12px; }
+.os-cursor .superagents-page .mission-row .mission-main h3 {
+  font: 300 24px/1.2 var(--sans);
+  letter-spacing: .08em;
+}
+.os-cursor .superagents-page .mission-row .mission-side { align-self: center; padding: 18px 0; }
+
+/* SETUP · MEMORY — a ledger, not a card list: a rule between entries, no
+ * per-row box or shadow. */
+.os-cursor .memory-page .panel {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.os-cursor .memory-page .mem-row {
+  grid-template-columns: 7em 1fr auto;
+  gap: 16px;
+  align-items: start;
+  padding: 14px 4px;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  box-shadow: none;
+  font: 400 15px/1.4 var(--ui);
+  color: var(--sub);
+}
+.os-cursor .memory-page .mem-row .ledger-key {
+  font: 400 16px/1 var(--display);
+  letter-spacing: .04em;
+  color: var(--ink);
+}
+.os-cursor .memory-page .mem-row h3 { font: 400 16px/1.3 var(--sans); color: var(--ink); }
+
+/* SETUP · POLICIES — numbered rules, the same brass index as Objectives but
+ * a different rhythm: a rule per row, not an outcome per row. */
+.os-cursor .policies-page .panel:not(.panel-pad) {
+  counter-reset: rule;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  counter-reset: rule;
+}
+.os-cursor .policies-page .panel .mem-row,
+.os-cursor .policies-page .panel.section .mem-row {
+  position: relative;
+  padding: 18px 0 18px 3.2em;
+  margin: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--line);
+}
+.os-cursor .policies-page .panel:not(.panel-pad) .mem-row::before {
+  counter-increment: rule;
+  content: counter(rule, decimal-leading-zero);
+  position: absolute;
+  left: 0;
+  top: 18px;
+  font: 400 22px/.9 var(--display);
+  color: var(--brass);
+}
+.os-cursor .policies-page .panel:not(.panel-pad) .mem-row h3 {
+  font: 400 22px/.9 var(--display);
+  letter-spacing: .03em;
+}
+.os-cursor .policies-page .panel:not(.panel-pad) .mem-row p { margin-top: 4px; color: var(--sub); font: 400 15px/1.4 var(--sans); }
+
+/* WORK · SOCIAL — poster chrome around the real week when it is staffed;
+ * a plain poster when it is not (§38 — never invent a schedule). */
+.os-cursor .social-view .empty-state {
+  padding: 36px 32px;
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(180deg, rgba(26, 20, 16, .04), rgba(26, 20, 16, .1)),
+    var(--card);
+  box-shadow: var(--shadow);
+}
+.os-cursor .social-view .empty-state p {
+  font: 400 clamp(36px, 4vw, 52px)/.9 var(--display);
+  letter-spacing: .03em;
+  max-width: 18em;
+}
+.os-cursor .social-view .empty-state .btn { margin-top: 16px; }
+
+/* WORK · CASES — soft-look-os.html .inbox/.in: a ruled inbox, an uppercase
+ * "from" kicker beside the matter, no card, no portrait. The kicker is the
+ * case number the row already carries; the channel/customer line sits under
+ * the subject. */
+.os-cursor .co-panel .co-case-list { margin-top: 22px; }
+.os-cursor .co-panel .co-case-card {
+  display: grid;
+  grid-template-columns: 10em 1fr;
+  gap: 20px;
+  align-items: start;
+  width: 100%;
+  text-align: left;
+  padding: 22px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  margin: 0;
+}
+.os-cursor .co-panel .co-case-card.active { background: rgba(196, 164, 106, .08); }
+.os-cursor .co-panel .co-case-num {
+  font: 400 12px/1.3 var(--ui);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.os-cursor .co-panel .co-case-subject {
+  display: block;
+  font: 400 26px/.88 var(--display);
+  letter-spacing: .03em;
+  color: var(--ink);
+}
+.os-cursor .co-panel .co-case-meta {
+  display: block;
+  grid-column: 2;
+  margin-top: 6px;
+  font: 400 15px/1.4 var(--sans);
+  color: var(--sub);
+}
+
+/* SETUP — soft-look-os.html .checks/.check: one rounded card per check, the
+ * name in Bangers, the pill on the right. The .panel around them goes
+ * transparent so the cards float on the paper. */
+.os-cursor .connections-page .panel {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.os-cursor .connections-page .panel.panel-pad {
+  display: block;
+  background: var(--card);
+  border-radius: 16px;
+  box-shadow: 0 8px 20px rgba(20, 14, 8, .04);
+}
+.os-cursor .connections-page .conn-row {
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 8px 20px rgba(20, 14, 8, .04);
+}
+.os-cursor .connections-page .conn-row h3 {
+  font: 400 22px/.9 var(--display);
+  letter-spacing: .03em;
+}
+.os-cursor .connections-page .conn-row p {
+  margin-top: 4px;
+  font: 400 13px/1.35 var(--ui);
+  color: var(--sub);
+}
+
+/* CHAT — soft-look-os.html .gpt: 248px people list with 56px portraits and
+ * thin names, picked row #efe8dc; a 44px portrait + thin name in the pane
+ * head; employee turns as plain Plex, founder turns as ink pills; a rounded
+ * #f6f2eb compose field. Overrides the older employee-chat-* skin above. */
+.os-cursor .employee-chat {
+  grid-template-columns: 248px minmax(0, 1fr);
+  background: var(--card);
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 16px 40px rgba(22, 16, 10, .06);
+}
+.os-cursor .employee-chat-roster {
+  background: transparent;
+  border-right: 1px solid var(--line);
+  padding: 14px 12px;
+}
+.os-cursor .employee-chat-roster-head { padding: 0 10px 12px; border-bottom: 0; }
+.os-cursor .employee-chat-roster-head h1 { display: none; }
+.os-cursor .employee-chat-roster-head p {
+  margin: 4px 0 0;
+  font: 400 12px/1.4 var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mute);
+}
+.os-cursor .employee-chat-search {
+  margin: 0 0 8px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #f6f2eb;
+}
+.os-cursor .employee-chat-roster .activity-row {
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 8px;
+  margin: 0 0 4px;
+  border-radius: 18px;
+  background: transparent;
+  box-shadow: none;
+}
+.os-cursor .employee-chat-roster .activity-row:hover { background: #f6f2eb; }
+.os-cursor .activity-row.chat-active,
+.os-cursor .employee-chat-roster .activity-row.chat-active { background: #efe8dc; }
+.os-cursor .activity-row.chat-active .who { color: var(--ink); }
+.os-cursor .employee-chat-roster .activity-row img {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  object-position: var(--crop-face);
+}
+.os-cursor .employee-chat-roster .activity-row .who {
+  font: 300 17px/1.2 var(--sans);
+  letter-spacing: .08em;
+}
+.os-cursor .employee-chat-roster .activity-row .what {
+  margin-top: 4px;
+  font: 400 13px/1.3 var(--ui);
+  color: var(--mute);
+}
+.os-cursor .employee-chat-pane { background: transparent; }
+.os-cursor .employee-chat-head {
+  padding: 14px 20px;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+}
+.os-cursor .employee-chat-head .who { gap: 14px; }
+.os-cursor .employee-chat-head .who img {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 14px;
+  object-position: var(--crop-face);
+}
+.os-cursor .employee-chat-head h2 {
+  font: 300 20px/1.2 var(--sans);
+  letter-spacing: .08em;
+}
+.os-cursor .employee-chat-head p { font: 400 13px/1.3 var(--ui); color: var(--mute); }
+.os-cursor .employee-chat-thread {
+  gap: 18px;
+  padding: 28px 12% 12px;
+}
+.os-cursor .employee-chat-thread .msg {
+  max-width: 38em;
+  width: 100%;
+  border-radius: 0;
+  padding: 0;
+  font: 400 16px/1.5 var(--sans);
+}
+.os-cursor .employee-chat-thread .msg.elena {
+  background: transparent;
+  border: 0;
+  max-width: 38em;
+}
+.os-cursor .employee-chat-thread .msg.user {
+  width: auto;
+  max-width: 38em;
+  padding: 12px 16px;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--ink);
+  color: #fff;
+}
+.os-cursor .employee-chat-thread .msg .label {
+  font: 400 11px/1 var(--ui);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.os-cursor .employee-chat-thread .msg.user .label { text-align: end; color: rgba(255, 255, 255, .55); }
+.os-cursor .employee-chat-suggest,
+.os-cursor .employee-chat-context { padding-left: 12%; padding-right: 12%; }
+.os-cursor .employee-chat-compose {
+  padding: 0 10% 16px;
+  border-top: 0;
+  background: transparent;
+  gap: 8px;
+  align-items: center;
+}
+.os-cursor .employee-chat-compose input {
+  height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 0 18px;
+  background: #f6f2eb;
+  box-shadow: none;
+}
+.os-cursor .employee-chat-compose input:focus { background: #efeae2; border-color: var(--line); }
+.os-cursor .employee-chat-compose .btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 16px;
+}
+
+
+/* DETAIL ROUTES (employee / mission / objective / superagent) — sheets in the
+ * same room language: a pill back-door, rounded panels (inherited above). */
+.os-cursor .back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 8px 20px rgba(20, 14, 8, .04);
+  font: 400 13px/1 var(--ui);
+  color: var(--sub);
+}
+
+/* ── The specificity floor (audit, 2026-09-05) ────────────────────────────
+ *
+ * Three rules in os-cursor.css out-specify the soft look and were silently
+ * winning. All three are the same shape as the `.hire-opt` border trap, and
+ * none of them is visible by reading the rule you wrote:
+ *
+ *   `.os-cursor button, .os-cursor input, … { font: inherit; color: inherit }`
+ *      is (0,1,1) and beat `.btn`'s own (0,1,0) — so every button in the
+ *      product rendered in 15px IBM Plex, not the display face, and a bare
+ *      `.btn` took `color: inherit` (ink) on its ink background.
+ *   `.os-cursor button:not(.btn) { background: none }` is (0,2,1) and beat
+ *      `.os-cursor .job` (0,2,0) — so every card row on People, on the Work
+ *      board and in Brief's Now had a radius and a shadow and NO SURFACE.
+ *      Measured: `background-color: rgba(0, 0, 0, 0)`.
+ *   `.os-cursor .btn-primary` (os-cursor.css, the Customer-Ops section) is a
+ *      later (0,2,0) that put an 8px radius, a 34px height and weight 600 on
+ *      every primary button on the surface.
+ *
+ * Everything below is scoped to `.os-cursor` and, where it must clear the
+ * `:not(.btn)` reset, to `.os-cursor .app.room` / `.os-cursor .hire-panel`
+ * so it wins on specificity rather than on source order.
+ */
+.os-cursor .btn {
+  border-radius: 999px;
+  padding: 0 16px;
+  font: 400 18px/.9 var(--display);
+  letter-spacing: .04em;
+  color: #fff;
+}
+/* …but only the ink-backed ones. `.btn-line` (formation.css) and the hire
+ * panel's own `.btn` set a light background and no colour, so a blanket
+ * `color: #fff` on the base rule painted white text on a white chip —
+ * measured 1.02:1 on Social's network pills and the hire wizard's Back. */
+.os-cursor .btn-line,
+.os-cursor .hire-panel .btn:not(.btn-primary):not(.btn-gold) { color: var(--ink); }
+/* The hire wizard's Back buttons are bare `.btn`, and the quiet treatment
+ * above already gives them a paper fill — keep their border from the panel. */
+.os-cursor .hire-panel .btn:not(.btn-primary):not(.btn-gold) { border: 1px solid var(--line); }
+/* …and its PRIMARY needs the ink back: `.os-cursor .hire-panel .btn` is
+ * (0,3,0) and sets `background: var(--surface)`, which beats `.btn-primary`'s
+ * (0,2,0) ink — measured white-on-#fffcf8, 1.02:1, on "Hire into Runtime". */
+.os-cursor .hire-panel .btn.btn-primary,
+.os-cursor .hire-panel .btn.btn-gold {
+  background: var(--ink);
+  color: #fff;
+}
+/* The hire panel also kept the 8px/34px/600 shape the soft look replaced. */
+.os-cursor .hire-panel .btn {
+  border-radius: 999px;
+  height: auto;
+  min-height: 40px;
+  font: 400 18px/.9 var(--display);
+  font-weight: 400;
+  letter-spacing: .04em;
+}
+.os-cursor .hire-panel .btn-sm { min-height: 36px; font-size: 16px; }
+.os-cursor .btn-sm { min-height: 36px; padding: 0 14px; font-size: 16px; }
+.os-cursor .btn-primary {
+  background: var(--ink);
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  height: auto;
+  min-height: 40px;
+  padding: 0 16px;
+  font-weight: 400;
+}
+/* The oracle's `.btn-2`: a quiet paper chip, not an outlined dark control. */
+.os-cursor .btn-secondary {
+  background: #fff;
+  border-color: var(--line);
+  color: var(--ink);
+}
+.os-cursor .btn-secondary:hover { background: var(--card); }
+.os-cursor .btn-ghost {
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.os-cursor .btn-danger { color: var(--danger); }
+
+/* The soft-look pill, scoped — the unscoped `.pill` in os-cursor.css keeps
+ * its old values because that file is bundled onto /settings and
+ * /onboarding too. */
+.os-cursor .pill {
+  height: auto;
+  padding: 6px 10px;
+  font: 400 12px/1 var(--ui);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  background: #efe8dc;
+  color: var(--sub);
+  border: 0;
+}
+.os-cursor .pill.ok { background: #e6f0ea; color: #2f6b4f; }
+.os-cursor .pill.warn { background: var(--warn-soft); color: var(--warn); }
+.os-cursor .pill.blocked,
+.os-cursor .pill.danger { background: #f6e4e0; color: var(--wait); }
+.os-cursor .pill.info { background: #efe8dc; color: var(--sub); }
+
+/* The card rows get their surface back. */
+.os-cursor .app.room .job,
+.os-cursor .app.room button.row,
+.os-cursor .app.room .row { background: var(--card); }
+.os-cursor .app.room .now .row,
+.os-cursor .app.room .now button.row { background: none; }
+.os-cursor .app.room .mission-list .job { background: var(--card); }
+.os-cursor .app.room .employee-chat-roster .activity-row { background: transparent; }
+.os-cursor .app.room .employee-chat-roster .activity-row.chat-active { background: #efe8dc; }
+.os-cursor .app.room .activity-row { background: var(--card); }
+.os-cursor .app.room .co-panel .co-case-card { background: transparent; }
+.os-cursor .app.room .co-panel .co-case-card:hover { background: rgba(196, 164, 106, .06); }
+.os-cursor .app.room .co-panel .co-case-card.active { background: rgba(196, 164, 106, .12); }
+
+/* ── PEOPLE · MAP ─────────────────────────────────────────────────────────
+ *
+ * Map was the one door in the nav that never got a room. None of its eight
+ * layout classes — view-pad, view-head, map-grid, map-col, map-departments,
+ * dept-line, map-areas, scroll-x — had a rule in any sheet /os loads, so the
+ * grid was a stack, the department list had browser bullets and a 40px
+ * indent, and the scan table was a raw HTML table with no cell padding.
+ */
+.os-cursor .map-page.view-pad { padding: 0; }
+.os-cursor .map-page .view-head { margin-bottom: 22px; }
+.os-cursor .map-page .map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 22px;
+  align-items: start;
+}
+.os-cursor .map-page .map-col { min-width: 0; }
+.os-cursor .map-page .map-departments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.os-cursor .map-page .map-departments li {
+  display: grid;
+  gap: 4px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.os-cursor .map-page .dept-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.os-cursor .map-page .dept-line strong {
+  font: 400 20px/.9 var(--display);
+  letter-spacing: .03em;
+  font-weight: 400;
+}
+/* An unstaffed department is a §38 measurement, not a dim row — it keeps the
+ * same size as a staffed one and says the word. */
+.os-cursor .map-page .map-departments li .brief-hint { margin: 0; }
+.os-cursor .map-page .scroll-x { overflow-x: auto; }
+.os-cursor .map-page .map-areas {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  font: 400 13px/1.4 var(--ui);
+}
+.os-cursor .map-page .map-areas th {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font: 400 11px/1 var(--ui);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.os-cursor .map-page .map-areas td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--sub);
+}
+.os-cursor .map-page .map-areas tr:last-child td { border-bottom: 0; }
+.os-cursor .map-page .map-areas td:first-child { color: var(--ink); }
+
+/* ── DETAIL ROUTES — sheets in the same room language ─────────────────────── */
+/* The only title in the product not in the display face. */
+.os-cursor .detail-head h1 {
+  font: 400 clamp(36px, 4.4vw, 56px)/.88 var(--display);
+  letter-spacing: .03em;
+  font-weight: 400;
+}
+/* `.people-row` is a 96px portrait track + 1fr. SuperAgentDetailView renders no
+ * portrait cell, so its name/role button sat in the fixed 96px column and the
+ * Chat button took the remainder. */
+.os-cursor .superagent-detail .people-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+/* The hairline slab belongs to the Work board only. Three other views put
+ * `.mission-row` children in a `.mission-list`, and those children paint no
+ * background — so the container's --line showed through as a grey block. */
+.os-cursor .mission-list:not(:has(.job)):not(:has(.brief-empty)) {
+  display: block;
+  gap: 0;
+  background: transparent;
+  border-radius: 0;
+}
+/* A write control inside a 28px panel was a UA-square textarea with a bevel. */
+.os-cursor .panel textarea,
+.os-cursor .panel input[type="text"],
+.os-cursor .panel input[type="search"],
+.os-cursor .panel input[type="number"] {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 10px 12px;
+}
+.os-cursor .panel textarea:focus,
+.os-cursor .panel input:focus { outline: none; border-color: var(--brass); }
+/* The evidence block was the one near-black slab in the room. */
+.os-cursor .evidence pre {
+  border-radius: var(--radius-sm);
+  background: #1a1410;
+  color: #f4f1eb;
+}
+
+/* ── SETUP · POLICIES / WORK · CASES — two rules that reached too far ────── */
+/* The composer is also `.panel.section`, so the rule written for the two rule
+ * LISTS dissolved the form the founder types into. */
+.os-cursor .policies-page .panel.panel-pad {
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+/* "Founder queue — critical only" had exactly one marker, a warm border, and
+ * the new inbox row's `border: 0` out-specified it. */
+.os-cursor .co-panel .co-case-card--critical {
+  border-top-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+}
+
+/* ── CHAT — flush, and room-height ─────────────────────────────────────────
+ * Oracle: `.main:has(.gpt) { overflow: hidden; padding: 0 }`. The live
+ * `.os-cursor .main.chat-mode` is (0,3,0), the same as `.os-cursor .app.room
+ * .main` above, and loses on source order — so the chat panel sat inset
+ * 8/8/24/6 inside a scrolling room. And `.view.active { display: block }`
+ * makes `.employee-chat`'s `flex: 1` inert, so the panel was content-height
+ * rather than room-height.
+ */
+.os-cursor .app.room .main.chat-mode {
+  margin-top: 12px;
+  padding: 0;
+  overflow: hidden;
+}
+.os-cursor .app.room .main.chat-mode > .view.active { height: 100%; min-height: 0; }
+.os-cursor .app.room .main.chat-mode .employee-chat { height: 100%; min-height: 0; }
+
+/* ── The remaining oracle deltas ──────────────────────────────────────────── */
+/* Door labels: the oracle's idle door is --mute, and every display-face chrome
+ * button carries .04em. `--nav-idle` (#6a6358) is a darker leftover. */
+.os-cursor .bar nav.doors button,
+.os-cursor .doors-m button { color: var(--mute); letter-spacing: .04em; }
+.os-cursor .bar nav.doors button.on,
+.os-cursor .doors-m button.on { color: var(--ink); }
+/* Ink buttons carry white type in the oracle, not paper. */
+.os-cursor .bar .nav-item.nav-action { color: #fff; }
+.os-cursor .bar .nav-item.nav-action:hover { color: #fff; }
+/* Faces crop at 14% in the oracle's directory; 16% is the desk crop. */
+.os-cursor .people-list .job img { object-position: var(--crop-face); }
+/* The sheet ran 12px past the rail's bottom edge — the oracle insets both.
+ * The inset goes on `.main`; `.sheet` already declares `padding: 12px 0 0 14px`
+ * on its base rule, and an unconditional padding-bottom here would erase the
+ * ≤640 gutter that keeps content off Elena's fixed rail. */
+.os-cursor .app.room .main { padding-bottom: 12px; }
+/* Brief's Now: the oracle draws these as cards, like every other row. */
+.os-cursor .app.room .now .row,
+.os-cursor .app.room .now button.row {
+  background: var(--card);
+  border: 0;
+  border-bottom: 0;
+  border-radius: 16px;
+  box-shadow: 0 8px 20px rgba(22, 16, 10, .04);
+  padding: 0 14px 0 0;
+  margin-top: 8px;
+}
+.os-cursor .app.room .now .row img { border-radius: 16px 0 0 16px; }
+/* Cases: a 20px grid gap stacked onto the meta line's own margin. */
+.os-cursor .co-panel .co-case-meta { margin-top: 6px; }
+.os-cursor .co-panel .co-case-card { row-gap: 0; }
+/* The oracle's .poster has no hairline. */
+.os-cursor .social-view .empty-state { border: 0; }
+/* With no cases the room falls to `.os-empty`, which had no rule anywhere. */
+.os-cursor .os-empty {
+  display: grid;
+  gap: 6px;
+  margin-top: 22px;
+  padding: 28px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  color: var(--sub);
+  font: 400 15px/1.4 var(--ui);
+}
+.os-cursor .os-empty strong {
+  font: 400 26px/.9 var(--display);
+  letter-spacing: .03em;
+  color: var(--ink);
+}
+
+/* The objective row keeps ONE template across the two doors it appears on:
+ * the Objectives list and a Super Agent's own sheet. */
+.os-cursor .superagent-detail .panel.mission-list {
+  display: block;
+  margin-top: 22px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  counter-reset: outcome;
+}
+.os-cursor .superagent-detail .mission-row {
+  position: relative;
+  padding: 20px 4px 20px calc(2.2em + 16px);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.os-cursor .superagent-detail .mission-row::before {
+  counter-increment: outcome;
+  content: counter(outcome, decimal-leading-zero);
+  position: absolute;
+  left: 4px;
+  top: 22px;
+  font: 400 28px/.8 var(--display);
+  color: var(--brass);
+}
+.os-cursor .superagent-detail .mission-row h3 {
+  font: 400 28px/.88 var(--display);
+  letter-spacing: .03em;
+  font-weight: 400;
+}
+/* Overview's row puts its columns on an inner element only it uses, so the
+ * 84px portrait track never reached it and the 56px character overflowed. */
+.os-cursor .activity-row.activity-row--actions .activity-row-main {
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+}
+
+/* ── WORK · CASES — the detail sheet nobody had ever rendered ─────────────
+ * Eleven classes the case detail draws (.co-detail, .co-detail-meta, .co-flags,
+ * .co-timeline*, .co-draft*, .co-recs, .co-bridge-actions) have rules only in
+ * os.css and os-vision.css, neither of which /os loads. The timeline rendered
+ * as a browser-numbered <ol> with a 40px indent, and `.co-draft-body` is a
+ * <pre> with UA `white-space: pre` — one realistic reply gave the whole room
+ * 983px of horizontal scroll.
+ */
+.os-cursor .co-detail {
+  margin-top: 22px;
+  padding: 22px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+.os-cursor .co-detail-meta { margin: 6px 0 0; font: 400 14px/1.4 var(--ui); color: var(--sub); }
+.os-cursor .co-flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
+.os-cursor .co-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.os-cursor .co-timeline-item {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+.os-cursor .co-timeline-kind {
+  display: block;
+  font: 400 11px/1 var(--ui);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+.os-cursor .co-timeline-author { font: 300 15px/1.3 var(--sans); letter-spacing: .06em; }
+.os-cursor .co-draft { margin-top: 16px; }
+.os-cursor .co-draft-body {
+  margin: 8px 0 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  font: 400 14px/1.5 var(--ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.os-cursor .co-recs, .os-cursor .co-bridge-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.os-cursor .co-rec { padding: 12px 14px; border-radius: var(--radius-sm); background: var(--paper); }
+.os-cursor .co-case-list { display: grid; gap: 0; }
+
+/* ── WORK · SOCIAL ────────────────────────────────────────────────────────
+ * SocialView renders four bare `.panel` divs, and `.panel` carries no padding
+ * — padding lives in the separate `.panel-pad`. So every block in the room
+ * ran border-to-border against a 28px corner.
+ */
+.os-cursor .social-view .panel { padding: 22px 24px; }
+.os-cursor .social-view .panel h3 {
+  margin: 0 0 12px;
+  font: 400 22px/.9 var(--display);
+  letter-spacing: .03em;
+  font-weight: 400;
+}
+.os-cursor .blurb { margin: 6px 0 0; font: 400 13px/1.4 var(--ui); color: var(--sub); }
+.os-cursor .social-view .week { margin-inline: 0; }
+/* Published, pending and missed all carried the same grey dot: os-cursor.css
+ * defines `.st.working/.waiting/.blocked/...` but none of Social's own four
+ * states. Green stays reserved for something watched to happen. */
+.os-cursor .st.live i { background: var(--ok); }
+.os-cursor .st.scheduled i { background: var(--info); }
+.os-cursor .st.overdue i { background: var(--warn); }
+.os-cursor .st.failed i { background: var(--danger); }
+/* The week grid kept 28px of padding from the pre-soft-look `.main`. */
+.os-cursor .social-view .social-week { padding: 0 0 20px; }
+/* `--gold` is defined in no sheet /os loads; the fallback was a saturated
+ * yellow that appears nowhere else in the room. */
+.os-cursor .social-day.today { border-color: var(--brass); }
+
+/* ── THE RAIL ON A PHONE ──────────────────────────────────────────────────
+ * At 375 the dock's ten quick-reply chips pushed the composer 88px past the
+ * rail's own `overflow: hidden` clip — the office could not be asked anything.
+ * The chip grid gives way; the input row is the last thing kept.
+ */
+.os-cursor .rail .dock .chips,
+.os-cursor .rail .dock .suggest { min-height: 0; }
+.os-cursor .rail .well { min-height: 0; }
+
+/* The Company Brain strip prints label and value flush with no gap. */
+.os-cursor .brief-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 6px; }
+.os-cursor .brief-label {
+  font: 400 11px/1 var(--ui);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--mute);
+}
+
+/* ── BREAKPOINTS ──────────────────────────────────────────────────────────
+ * Every @media block lives HERE, at the end of the file, and nowhere else.
+ *
+ * A media query carries no specificity. When these sat in the middle of the
+ * file, every base rule written below them at the same weight won at every
+ * viewport — the ≤720 collapse was dead in all eleven of its declarations,
+ * and an unconditional `.sheet { padding-bottom: 0 }` added later erased the
+ * ≤640 gutter that keeps a room's content off Elena's fixed rail. Both were
+ * invisible in the source: the rules were right and simply never applied.
+ * Keep this block last.
+ */
+@media (max-width: 1100px) {
+  :root { --edge: 24px; }
+  .os-cursor .app.room { grid-template-columns: minmax(0, 1fr) minmax(var(--rail-chat-min), var(--rail-chat-max)); }
+  /* soft-look-os.html at ≤1100: the bar drops to two columns and the doors
+   * become a full-width scrolling row — the SAME pill track, not plain text.
+   * `.doors` hides and `.doors-m` (built from the same NAV_GROUPS) takes the
+   * row, styled identically. */
+  .os-cursor .bar { grid-template-columns: 1fr auto; }
+  .os-cursor .bar nav.doors { display: none; }
+  .os-cursor .doors-m {
+    display: flex;
+    grid-column: 1 / -1;
+    gap: 2px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    padding: 4px;
+    margin: 0;
+    background: rgba(22, 16, 10, .045);
+    border-radius: 999px;
+    scrollbar-width: none;
+  }
+  .os-cursor .doors-m::-webkit-scrollbar { display: none; }
+  .os-cursor .doors-m button {
+    background: transparent;
+    border: 0;
+    min-height: 40px;
+    padding: 0 15px;
+    border-radius: 999px;
+    font: 400 17px/.9 var(--display);
+    letter-spacing: .04em;
+    color: var(--nav-idle);
+    white-space: nowrap;
+  }
+  .os-cursor .doors-m button.on {
+    color: var(--ink);
+    background: #fff;
+    box-shadow: 0 8px 20px rgba(20, 14, 8, .08);
+  }
+  .os-cursor .doors-m .badge {
+    font-style: normal;
+    margin-left: 4px;
+    font-family: var(--ui);
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 980px) {
+  .os-cursor { --rail-w: var(--rail-chat); overflow-x: hidden; }
+  .os-cursor .app.room { grid-template-columns: minmax(0, 1fr) minmax(var(--rail-chat-min), var(--rail-chat-max)); }
+  .os-cursor .nav { display: none; }
+  .os-cursor .rail { display: flex; }
+  .os-cursor .mobile-tabs { display: none; }
+}
+
+@media (max-width: 720px) {
+  .os-cursor .floor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* soft-look-os.html's 720 block: the directory, the board and the inbox
+     stop being grids. A 140px portrait column and a 10em "from" column do
+     not survive a phone. */
+  .os-cursor .people-list .job,
+  .os-cursor .superagents-page .mission-row,
+  .os-cursor .superagents-page .mission-row:has(> img),
+  .os-cursor .mission-list .job,
+  .os-cursor .co-panel .co-case-card { grid-template-columns: 1fr; }
+  .os-cursor .people-list .job { padding: 0 0 4px; }
+  .os-cursor .people-list .job img,
+  .os-cursor .superagents-page .mission-row img {
+    width: 100%;
+    height: 160px;
+    border-radius: 0;
+  }
+  .os-cursor .people-list .job > div,
+  .os-cursor .superagents-page .mission-row .mission-main { padding: 14px 16px; }
+  .os-cursor .people-list .job .st { padding: 0 16px 12px; }
+  .os-cursor .mission-list .job { gap: 8px; }
+  .os-cursor .co-panel .co-case-card { gap: 6px; }
+  .os-cursor .co-panel .co-case-meta { grid-column: 1; }
+}
+
+@media (max-width: 640px) {
+  /* ── THE OFFICE FITS IN A PHONE ──────────────────────────────────────────
+   * Measured 2026-09-17 at 390×844: the rail was `position: fixed` from
+   * y 478 to 832 — 42% of the viewport — the page did not scroll
+   * (scrollingElement.scrollHeight = 844 = innerHeight), `.main` was a
+   * 333px box scrolling inside itself, and every Approve button sat at
+   * y 1162, under Elena's face. Three things change here and nothing on a
+   * desktop does:
+   *   1. The page scrolls. `.os-cursor`, `.app.room` and `.sheet` stop being
+   *      100svh boxes with overflow hidden; `.main` stops scrolling inside
+   *      itself. Brief, Needs You, Approve/Deny are reached by scrolling the
+   *      page, the way a phone scrolls.
+   *   2. The rail is a docked composer strip: Elena's face as a small avatar,
+   *      the input, Send — ≤96px. Tapping the avatar (`.rail-toggle`) adds
+   *      `.phone-open`, which expands it to the conversation; a second tap
+   *      or Escape collapses it (ChatRail.jsx).
+   *   3. The bar stays sticky so the doors are one thumb away.
+   * Re-measure with test/the-office-fits-in-a-phone.test.js. */
+  .os-cursor { --rail-dock-h: 64px; height: auto; overflow: visible; }
+  /* os-cursor.css pins `body.os-screen { overflow: hidden }`, `#root` to
+   * 100dvh and `.os-cursor` to a hidden-overflow flex column at (0,1,1) —
+   * each one alone keeps the page from scrolling on a phone. */
+  body.os-screen { overflow: auto; }
+  body.os-screen #root { height: auto; min-height: 100dvh; }
+  body.os-screen .os-cursor { display: block; height: auto; overflow: visible; }
+  .os-cursor .app.room {
+    display: block;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .os-cursor .sheet {
+    height: auto;
+    overflow: visible;
+    padding-right: 14px;
+    padding-bottom: calc(var(--rail-dock-h) + 24px + env(safe-area-inset-bottom, 0px));
+  }
+  .os-cursor .app.room .main { overflow: visible; }
+  .os-cursor .app.room .main.chat-mode { overflow: visible; }
+  .os-cursor .app.room .main.chat-mode .employee-chat {
+    height: calc(100svh - var(--rail-dock-h) - 120px);
+  }
+  .os-cursor .bar { position: sticky; top: 8px; z-index: 11; }
+
+  /* The docked strip. */
+  .os-cursor .rail {
+    position: fixed;
+    inset: auto 12px calc(12px + env(safe-area-inset-bottom, 0px)) 12px;
+    z-index: 12;
+    margin: 0;
+    height: auto;
+    max-height: var(--rail-dock-h);
+    border: 0;
+    border-radius: 22px;
+    box-shadow: 0 16px 40px rgba(22, 16, 10, .14);
+  }
+  .os-cursor .rail .face,
+  .os-cursor .rail .msgs,
+  .os-cursor .rail .rail-body,
+  .os-cursor .rail .chips,
+  .os-cursor .rail .suggest,
+  .os-cursor .rail .employee-context-panel { display: none; }
+  .os-cursor .rail .well { min-height: 0; border-top: 0; }
+  .os-cursor .rail .dock,
+  .os-cursor .rail .rail-composer {
+    flex: 0 1 auto;
+    min-height: 0;
+    border-top: 0;
+    padding: 10px 10px 10px 10px;
+  }
+  .os-cursor .rail .compose,
+  .os-cursor .rail .rail-input-row { flex: 0 0 auto; }
+  .os-cursor .rail .compose .rail-toggle {
+    display: block;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1.5px solid var(--brass);
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--portrait-bg);
+  }
+  .os-cursor .rail .compose .rail-toggle[aria-expanded="true"] { box-shadow: 0 0 0 3px rgba(196, 164, 106, .28); }
+  .os-cursor .rail .compose .rail-toggle img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--crop-face);
+  }
+  .os-cursor .rail .compose input,
+  .os-cursor .rail .rail-input-row input { min-height: 40px; }
+
+  /* Expanded: the conversation. */
+  .os-cursor .rail.phone-open {
+    height: min(72svh, calc(100svh - 96px));
+    max-height: min(72svh, calc(100svh - 96px));
+  }
+  .os-cursor .rail.phone-open .face { display: block; flex: 0 0 22%; }
+  .os-cursor .rail.phone-open .msgs,
+  .os-cursor .rail.phone-open .rail-body { display: flex; }
+  .os-cursor .rail.phone-open .employee-context-panel { display: block; }
+  .os-cursor .rail.phone-open .chips,
+  .os-cursor .rail.phone-open .suggest {
+    display: grid;
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 84px;
+    overflow-y: auto;
+    padding-bottom: 8px;
+  }
+  .os-cursor .rail.phone-open .well { border-top: 1px solid var(--line); }
+  .os-cursor .rail.phone-open .dock,
+  .os-cursor .rail.phone-open .rail-composer { border-top: 1px solid var(--line); }
+
+  .os-cursor .bar .nav-item.nav-action { display: none; }
+  /* 375px: brand + health + Elena + Settings must share one row. The
+   * workspace name goes (it is one company on a phone); the health word
+   * stays — it is the honest one. */
+  .os-cursor .bar { padding: 8px 8px 8px 12px; gap: 10px 12px; }
+  .os-cursor .bar .brand-group { min-width: 0; gap: 8px; }
+  .os-cursor .bar .brand b { font-size: 18px; }
+  .os-cursor .bar .brand img { width: 26px; height: 26px; }
+  .os-cursor .bar .workspace { display: none; }
+  .os-cursor .bar .health { white-space: nowrap; }
+}
+
+@media (max-width: 480px) {
+  .os-cursor .brief-page,
+  .os-cursor .needs-you-page { max-width: 100%; min-width: 0; overflow-x: hidden; }
+  .os-cursor .decision-top { flex-direction: column; }
+  .os-cursor .decision-actions { flex-wrap: wrap; }
+  .os-cursor .decision-actions .btn { min-height: 44px; }
+}
+
+@media (max-width: 980px) {
+  /* The desktop 248px roster column above out-cascades the core 980 rule
+   * (same specificity, later file) — restate the one-column phone layout. */
+  .os-cursor .employee-chat { grid-template-columns: 1fr; border-radius: 22px; }
+  .os-cursor .employee-chat-roster { max-height: 36vh; }
+  .os-cursor .employee-chat-roster { border-right: 0; border-bottom: 1px solid var(--line); }
+  .os-cursor .employee-chat-thread,
+  .os-cursor .employee-chat-suggest,
+  .os-cursor .employee-chat-context,
+  .os-cursor .employee-chat-compose { padding-left: 16px; padding-right: 16px; }
+  .os-cursor .employee-chat-compose { flex-wrap: wrap; }
+  .os-cursor .employee-chat-compose input { flex: 1 1 100%; }
+}
+
+/* A case that merely routes to Billing was painted in the escalation amber:
+ * `.co-pill` had exactly one appearance and no neutral variant. */
+.os-cursor .co-pill {
+  background: #efe8dc;
+  color: var(--sub);
+  font: 400 11px/1 var(--ui);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  padding: 5px 9px;
+}
+.os-cursor .co-pill.warn { background: var(--warn-soft); color: var(--warn); }
+/* The ruled inbox kept the card era's 8px gap, so each hairline floated below
+ * its row instead of ruling the list. */
+.os-cursor .co-panel .co-case-list { gap: 0; }
+/* auto-fill lays out tracks for a full row and leaves the surplus empty —
+ * measured 556px of empty grid beside four stat tiles. */
+.os-cursor .co-panel .os-stats,
+.os-cursor .co-panel .co-team,
+.os-cursor .co-panel .co-intel-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+/* The upload error rendered as a sibling of the sheet inside a centring flex
+ * scrim, which threw the sheet 180px off-centre. */
+.os-cursor .hire-panel > .error-state {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100% - 48px));
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font: 400 14px/1.4 var(--ui);
+}
+/* A bare `.btn` and `.btn-primary` computed the same control, so the Cases
+ * reply flow drew "approve this text" and "actually mail a customer" as one
+ * button. The ink fill belongs to the primary. */
+.os-cursor .btn:not(.btn-primary):not(.btn-gold):not(.btn-danger) {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.os-cursor .btn:not(.btn-primary):not(.btn-gold):not(.btn-danger):hover { background: var(--card); }
+/* The /os token block hands `--muted` to connection-checklist.css, which uses
+ * it as a SURFACE — dropping its label under WCAG AA. Give that sheet a
+ * surface, not a text colour. */
+.os-cursor .connection-step { background: var(--accent-soft); }
+.os-cursor .connection-step-detail { color: var(--sub); }

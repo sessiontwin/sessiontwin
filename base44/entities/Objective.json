@@ -1,0 +1,134 @@
+{
+  "name": "Objective",
+  "type": "object",
+  "title": "Objective",
+  "description": "An outcome the founder owns and a Super Agent manages. An AI Employee owns work; a Super Agent owns an outcome, and this row is that outcome made durable. It is deliberately small: a statement, what success means, when it is due, a pointer to the one Plan that intends to reach it, and the evidence for the result. Every number on it is either founder-declared or copied from a Runtime fact — nothing here is a rollup, because a rollup that is stored drifts from the ledger it claims to summarise. Like every other entity in the system the row rules are false for write: a Super Agent is a program with a scoped machine credential, and it must never be able to reach the store directly.",
+  "properties": {
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The one tenant this objective belongs to. Set from the live Workspace row by the handler, never from the caller."
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised for RLS, exactly as Mission does it — the rule language has no join to Workspace."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the workspace's live members, so a teammate can read the objective without a join RLS cannot express."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when membership denormalisation is current."
+    },
+    "department_id": {
+      "type": "string",
+      "description": "Which department owns this outcome. Matches an id in the department registry; used to select an employee and to attribute the objective in the judgment queue."
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "What the founder asked for, in their words."
+    },
+    "target": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "What success means. An objective with no target cannot be judged, so the Super Agent refuses to plan one and asks instead of guessing (§38: unknown means UNKNOWN)."
+    },
+    "horizon": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "When it is due, as the founder stated it. Free text on purpose — a date picker would invent a precision the user did not give."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["planning", "executing", "blocked", "achieved", "failed", "cancelled"],
+      "default": "planning",
+      "description": "planning: no step delegated yet. executing: a mission is in flight. blocked: a human is genuinely required and the objective is in the judgment queue. achieved: every step closed on an INDEPENDENT verdict. failed: recovery was exhausted. cancelled: the founder stopped it."
+    },
+    "blocked_reason": {
+      "type": "string",
+      "maxLength": 400,
+      "description": "Why the objective needs a human, in the Super Agent's own vocabulary (not_staffed / no_target / plan_missing / unverified_close / lease_expired / recovery_exhausted / worker_decision). Present only while status is blocked."
+    },
+    "owner_super_agent": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "Which Super Agent manages this outcome, e.g. super-agent://engineering. One manager per objective — a second one would be a second dispatcher, which is the thing this layer exists to remove."
+    },
+    "owner_agent_id": {
+      "type": "string",
+      "description": "Model C: hired Agent who owns this outcome when a department lead exists. Preferred face/memory subject. Null means URI-only fallback (super-agent://dept) — never invent an Agent to fill this."
+    },
+    "created_by": {
+      "type": "string",
+      "description": "Who this outcome came from. For `source: founder` it is the email of the human who stated it — a machine principal can never reach `create_objective`, because direction is the founder's job and a Super Agent that can set its own objectives has no owner. For `source: customer_case` it is the customer's own address: the direction still came from outside the company, and recording the Super Agent here instead would be the fiction that it wanted this."
+    },
+    "source": {
+      "type": "string",
+      "enum": ["founder", "customer_case"],
+      "default": "founder",
+      "description": "Where the direction came from. Exactly two values, and there is no third on purpose: an objective a Super Agent invented for itself has no owner, so the only non-founder origin permitted is a real CustomerCase row in this same workspace — the customer asked, not the manager."
+    },
+    "customer_case_id": {
+      "type": "string",
+      "description": "The CustomerCase this outcome serves. Set only by the Customer Operations Super Agent, which reads it off a real case row; the founder's `create_objective` never reads it from the caller and always writes `source: founder`, so those two writers are the only way this field is ever populated. CustomerCase remains the customer's truth and Mission remains the work — this is the link between them, not a merge of them (§11: CustomerCase ≠ Mission)."
+    },
+    "plan_id": {
+      "type": "string",
+      "description": "The one Plan row that carries this objective's ordered, revisable steps and the missions they produced. Not embedded here: an embedded plan is overwritten every time the Super Agent changes its mind, and 'it replanned, and here is why' is exactly what the founder must be able to see. An objective whose plan row is missing blocks with `plan_missing` rather than inventing an empty plan and reporting progress against it."
+    },
+    "evidence": {
+      "type": "array",
+      "description": "Citations for the outcome, copied from Runtime facts at the moment they were observed. A verdict id, a mission id, a runtime snapshot digest — never a summary of them.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string" },
+          "id": { "type": "string" },
+          "detail": { "type": "string", "maxLength": 400 },
+          "observed_at": { "type": "string", "format": "date-time" }
+        },
+        "required": ["type"]
+      }
+    },
+    "outcome_summary": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "One honest sentence about how it ended, written from the evidence array and nothing else."
+    },
+    "escalation_approval_id": {
+      "type": "string",
+      "description": "The open Approval this objective is waiting on. One at a time — the Super Agent checks for an unanswered one before raising another, so a tick loop cannot flood the founder's queue."
+    },
+    "last_tick_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the Super Agent last observed this objective. If it is old, the tick is not running — which is a thing the founder should be able to see rather than infer."
+    },
+    "tick_count": {
+      "type": "integer",
+      "default": 0,
+      "description": "How many times the Super Agent has managed this objective. A plan that has not run is not progress, and this is how you tell the two apart."
+    },
+    "closed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": ["workspace_id", "owner_email", "statement"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.workspace_member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

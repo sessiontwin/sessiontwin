@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "npm:@base44/sdk": "./test/harness/base44-fake.js"
+  },
+  "tasks": {
+    "e2e": "deno run -A test/harness/run.js"
+  }
+}

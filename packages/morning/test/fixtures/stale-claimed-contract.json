@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "constraints": [],
+  "invariants": [],
+  "outcomes": [
+    {
+      "id": "done-when",
+      "run": "'/Users/dev/.nvm/versions/node/v22.22.0/bin/node' '/Users/dev/Library/Mobile Documents/com~apple~CloudDocs/projects/morning/lib/typed-verifier.js' 'grep-q' 'test/tax.test.js' 'applyDiscount refuses a percent outside 0 to 100'",
+      "provenance": "remote",
+      "typed": {
+        "verifier": "grep-q",
+        "path": "test/tax.test.js",
+        "pattern": "applyDiscount refuses a percent outside 0 to 100"
+      },
+      "synthesized": false
+    }
+  ],
+  "independence": "required",
+  "maxRepairs": 3
+}

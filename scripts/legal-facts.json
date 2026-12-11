@@ -1,0 +1,6 @@
+{
+  "supabase_region": "eu-central-1",
+  "supabase_project": "the hosted product's project, measured by ref; the ref is configuration and is not recorded in source (2026-10-24)",
+  "measured": "2026-10-04",
+  "how": "Supabase management API list_projects (project \"sessiontwin\"), run by the orchestrator session on 2026-10-04"
+}

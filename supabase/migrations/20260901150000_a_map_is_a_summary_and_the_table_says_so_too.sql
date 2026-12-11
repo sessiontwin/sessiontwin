@@ -1,0 +1,354 @@
+-- 2026-09-01 · A map is a summary, and the TABLE says so — not only the handler.
+--
+-- ═══════════════════════════════════════════════════════════════════════════
+-- THE GAP
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+--     20260829180000_a_company_map_is_derived_on_her_machine_and_only_the_map_comes_up.sql:38
+--       map jsonb not null
+--
+-- That is the whole of what the database says about `company_maps.map`.
+-- `grep octet_length` across every migration in this directory returns nothing.
+--
+-- The acceptance test for criterion 1 is two clauses — "scan of a stranger repo
+-- → company_map row, SCHEMA-VALID, ≤256 KB" — and today they are enforced in
+-- two different places at two different strengths:
+--
+--   · schema-valid   PINNED IN THE DATABASE, on the same table, four lines up:
+--                    check (schema = 'sessiontwin.company_map.v1').
+--   · ≤256 KB        pinned only in `functions/_shared/repo-scan.ts`
+--                    (COMPANY_MAP_MAX_BYTES = 262144, applied in
+--                    checkCompanyMap), which is a check in ONE caller.
+--
+-- That is the inverse of the shape this repository keeps arriving at. The claim
+-- cap lives in `claim_mission_first` and `_shared/claim.ts` merely AGREES with
+-- it; `scripts/migrations-apply-check.sh` exists to prove the SQL half, in the
+-- database, precisely so the guarantee survives "an Edge check being bypassed,
+-- refactored away, or raced past". A size bound that lives only in the caller
+-- is a bound a different caller does not have.
+--
+-- ═══════════════════════════════════════════════════════════════════════════
+-- THE DECISION, AND THE ARGUMENT AGAINST IT, WHICH IS REAL
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+-- AGAINST. A check on a jsonb column is not free: `octet_length(map::text)`
+-- runs `jsonb_out` over the whole value on every INSERT and every UPDATE, which
+-- is a full serialisation of up to a quarter-megabyte. And the handler really is
+-- the only writer anyone intends — `report/index.ts:912` is the single `insert`
+-- into this table in the repository. Duplicating a number in two files is how
+-- two numbers drift apart.
+--
+-- FOR, and this is the side that wins here, for three reasons that are specific
+-- to THIS table and are not a general licence to mirror every handler check:
+--
+--   1. THE WRITER IS NOT "THE HANDLER". It is anything holding the service key.
+--      `service_role` is created `bypassrls` (the gate's scaffolding says so at
+--      migrations-apply-check.sh:76, matching the hosted platform), and
+--      `supabase/scripts/` holds five scripts that load
+--      SUPABASE_SERVICE_ROLE_KEY and write to this plane directly. The set of
+--      things that can put a row in `company_maps` today is larger than the set
+--      of things that call `checkCompanyMap`, and it grows by one every time
+--      someone writes a backfill.
+--
+--   2. RLS CANNOT COVER THIS AND A CHECK CAN. The deny-all policies on this
+--      table (20260829180000, following 20260813023000_rls_fail_closed.sql)
+--      stop `anon` and `authenticated` and nothing else — `service_role`
+--      bypasses row level security by definition, and so does the table owner.
+--      A CHECK constraint has no such exemption: it is evaluated for every
+--      writer including a superuser, including COPY, including an UPDATE that
+--      grows an existing map. It is the only instrument on this table that
+--      binds the role the Edge actually runs as.
+--
+--   3. THE COST ARGUMENT DOES NOT BITE HERE. The serialisation this constraint
+--      pays for is one per SCAN — at most one row per repository per scan
+--      mission, a mission that has just spent minutes walking a working tree.
+--      This is not `claim_mission_first`, which runs on every heartbeat. And the
+--      read path already pays the identical cost every time
+--      `workspace/index.ts:3251` renders the map back out to the browser.
+--
+-- The drift objection is answered by naming the counterpart in both directions:
+-- this constraint's number is COMPANY_MAP_MAX_BYTES (repo-scan.ts), that
+-- constant's comment names the rubric, and the paragraph below says exactly how
+-- far the two instruments can disagree rather than asserting that they cannot.
+--
+-- ═══════════════════════════════════════════════════════════════════════════
+-- THE TWO INSTRUMENTS DISAGREE. THIS IS THE IMPORTANT PARAGRAPH.
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+-- The handler measures `new TextEncoder().encode(JSON.stringify(map)).length`
+-- — UTF-8 bytes of the COMPACT serialisation. This constraint measures
+-- `octet_length(map::text)` — UTF-8 bytes of POSTGRES'S serialisation. They are
+-- not the same number, and "agrees with the handler" was the entire point, so
+-- the difference is stated rather than assumed away.
+--
+-- WHAT MAKES THEM DIFFER. Measured 2026-09-01 on the gate's own cluster
+-- (PostgreSQL 16.13, lent on through ST_KEEP_CLUSTER) by writing each fixture as
+-- exactly `JSON.stringify(map)` and asking Postgres for `octet_length(map::text)`
+-- of the same bytes. Twelve fixtures; every number below is one of them:
+--
+--   · WHITESPACE, always, and this is the whole of the ordinary case. `jsonb`
+--     has one output form and it is spaced: `{"a": 1, "b": 2}`, one space after
+--     every `:` and after every `,`. `JSON.stringify` emits none. So Postgres
+--     spends one extra byte per object member and one per array element after
+--     the first. MEASURED on a realistic company map (areas of {path, counts,
+--     flags, digest}): 51063 -> 55147, +8.00%. The same +8% held at 256 bytes
+--     and at 266 KB, so it is a property of the shape, not of the size. On the
+--     densest legal shape — an array of single-digit numbers — 40264 -> 60287,
+--     +49.7%, which is the structural ceiling for whitespace alone.
+--
+--   · NUMBERS, rarely, and by a factor no bound covers. `JSON.stringify` writes
+--     1e+308 in six characters; jsonb parses it to `numeric` and renders it in
+--     plain notation as 309 digits. MEASURED: a map of 500 such numbers is 3762
+--     bytes to the handler and 155785 bytes in the database — 41x. Note which
+--     way that one points: it is the case where the HANDLER'S number badly
+--     understates what is actually stored, and where a bound that exists only
+--     in the handler is not merely unenforced but blind.
+--
+--   · KEY ORDER AND DUPLICATES do NOT differ in size. jsonb reorders keys
+--     (length, then bytewise) — a permutation, not a change in byte count — and
+--     collapses duplicate keys, which `JSON.stringify` cannot produce anyway.
+--
+--   · NON-ASCII AGREES, up to the same whitespace. Both emit literal UTF-8 for
+--     é, ש and 😀; neither escapes them. MEASURED: 263 -> 285, +8.37%, the same
+--     +8% as ASCII of the same shape. This was measured rather than reasoned,
+--     because it is the one place the old handler bug lived and the place a
+--     "these agree" claim would be most tempting to make from a keyboard.
+--
+-- THE DIRECTION, WHICH IS WHAT MAKES THE CONSTRAINT SOUND. Every difference
+-- above runs the same way: for any value `JSON.stringify` can produce,
+--
+--     octet_length(map::text)  >=  TextEncoder(JSON.stringify(map)).length
+--
+-- Postgres only ever ADDS (spaces, expanded digits) and never removes. Measured
+-- across all twelve fixtures, including four bare scalars: not one of them had
+-- Postgres measuring LESS, and the three where the two agreed exactly were the
+-- scalars, which have no separators to space. So this constraint can NEVER admit
+-- a map the handler would refuse for size. That is the property the finding asks
+-- for, and it holds exactly.
+--
+-- WHAT IT COSTS, SAID PLAINLY. The inequality runs one way, so the constraint is
+-- SOUND but not COMPLETE: it can refuse a map the handler ACCEPTED. The window
+-- is a map whose compact size is above roughly 242726 bytes (262144 / 1.08, at
+-- the measured +8.00%) and below 262144. MEASURED, deliberately, by building a
+-- map at 262066 compact bytes — 78 bytes inside the handler's bound — and
+-- watching this constraint refuse it at 282990. A map in that window is refused by the
+-- database after the handler said yes, and `report/index.ts:919` turns that into
+-- a 500 carrying the Postgres message rather than the handler's clean 400
+-- `map_too_large`. That is worse ergonomics for a map that is, by then, within
+-- 8% of a ceiling it has no business approaching — a map is a summary, and the
+-- realistic fixture measured above is 51 KB, a fifth of the bound. The trade was taken deliberately:
+-- the alternative is a looser DB ceiling (say 384 KB) that would never false-
+-- refuse but would also stop anyone being able to say "every row in this table
+-- is within the rubric's bound", which is the sentence criterion 1 needs and the
+-- reason to write this file at all.
+--
+-- WHY NOT MAKE THE DATABASE MEASURE THE HANDLER'S UNIT. Because it would take a
+-- second implementation of JSON serialisation — a recursive function counting
+-- object members and array elements to subtract the separators back out — living
+-- in a check constraint, running on every write. `session-learnings.ts:107-116`
+-- states the rule both sides obey: measure in the unit the thing you are
+-- agreeing with measures in. Postgres's unit is the jsonb rendering. It is
+-- named here in the constraint's own name and comment, so a reader is never
+-- told the two numbers are the same one.
+--
+-- ═══════════════════════════════════════════════════════════════════════════
+-- WHY `VALID`, AND WHY THAT IS A CHOICE AND NOT AN INHERITANCE
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+-- 20260901093000 added `verdicts_a_measured_verdict_cites_evidence` NOT VALID,
+-- correctly: the live plane held verdict rows written before the column existed,
+-- and a validating scan would have aborted the migration. The consequence is
+-- the one `not valid` always has — those rows still violate the constraint that
+-- is now on their table, so "the constraint holds" and "every row satisfies it"
+-- became two different sentences, and every rate query over that table still
+-- counts the rows that do not.
+--
+-- THAT TRADE-OFF DOES NOT EXIST HERE, so it must not be copied here. This
+-- constraint is added VALID (the default, written out below because a default
+-- taken silently is not a decision):
+--
+--   · There is nothing to grandfather. `public.company_maps` was reported to
+--     hold zero rows. The validating scan is therefore free.
+--   · VALID is the only setting under which `convalidated` is true and a reader
+--     may say "EVERY row in this table serialises to at most 262144 bytes"
+--     without going and counting. That sentence is the deliverable.
+--   · If the scan is NOT free — if this file reaches a plane that has scanned
+--     something since — the migration ABORTS, loudly, naming the constraint.
+--     That is the correct outcome, not an inconvenience: it means a map larger
+--     than the rubric's bound is already stored, which is the exact fact this
+--     file exists to make impossible, and it should be looked at by a person
+--     rather than grandfathered by a keyword.
+--
+-- ═══════════════════════════════════════════════════════════════════════════
+-- BEFORE `supabase db push` — PRE-FLIGHT, SYMPTOM AND UNDO
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+-- The zero-row count above is SECOND-HAND: it was handed over with the finding
+-- and nothing in this repository has measured the hosted plane — no file here
+-- contacts it, by design. Ask the plane first:
+--
+--     select count(*) filter (where jsonb_typeof(map) <> 'object')        as not_objects,
+--            count(*) filter (where octet_length(map::text) > 262144)     as oversize,
+--            count(*)                                                     as rows
+--       from public.company_maps;
+--
+-- Both counts zero → this file applies with no scan cost worth naming.
+-- Either count non-zero → do NOT reach for `not valid`. A stored map that is
+-- over the bound, or that is not an object at all, is a finding; the handler
+-- cannot have written it, so something else did, and THAT is the thing to look
+-- at before the constraint is.
+--
+-- SYMPTOM IF IT ABORTS: `ERROR: check constraint
+-- "company_maps_map_is_a_summary_not_an_archive" of relation "company_maps" is
+-- violated by some row`. Nothing else in the file has taken effect (each `alter
+-- table` is its own statement; the `do` block wraps them, so the block rolls
+-- back whole).
+--
+-- UNDO, in full, so nobody has to derive it under pressure:
+--
+--     alter table public.company_maps
+--       drop constraint company_maps_map_is_a_summary_not_an_archive;
+--     alter table public.company_maps
+--       drop constraint company_maps_map_is_a_json_object;
+--
+-- Re-adding either is this file, re-run; the `if not exists` guards make that
+-- safe and make the file idempotent.
+--
+-- ═══════════════════════════════════════════════════════════════════════════
+-- WHAT WAS FED TO IT, AND WHAT IT DID — 2026-09-01, ON THE GATE'S OWN CLUSTER
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+-- Every row below is a DIRECT `insert` under `set local role service_role`, the
+-- role the Edge runs as, with the handler not in the picture at all. That is the
+-- only question worth asking of this file: not "does the handler refuse it" but
+-- "does the table".
+--
+--   input                                    handler  database   outcome
+--   ────────────────────────────────────────────────────────────────────────
+--   Hebrew map, .length 235606 under the      REFUSES  281496 B  refused 23514
+--     bound, 262374 UTF-8 bytes over it                          (the exact case
+--     — the case the handler ADMITTED                            56509ab closed,
+--     before 56509ab                                             now closed on
+--                                                                both sides)
+--   ASCII map, 266099 B compact               REFUSES  287343 B  refused 23514
+--   ASCII map, 262066 B compact — INSIDE      accepts  282990 B  refused 23514
+--     the handler's bound by 78 bytes                            (the completeness
+--                                                                gap, executed)
+--   500 x 1e+308, 3762 B to the handler       accepts  155785 B  ACCEPTED — and
+--                                                                stored 41x larger
+--                                                                than the handler
+--                                                                believed
+--   realistic 51 KB map                       accepts   55147 B  ACCEPTED
+--   'null'::jsonb / '[]' / '"x"' / '3'        REFUSES     ~4 B   refused 23514 by
+--                                                                _map_is_a_json_object
+--
+-- And the three that decide whether it is worth anything:
+--
+--   · AS SUPERUSER AND TABLE OWNER (`postgres`), not service_role: the 266099 B
+--     map was refused, 23514. A CHECK has no `bypassrls` equivalent. This is the
+--     property the deny-all RLS on this table cannot provide and is the reason
+--     the bound is a constraint and not a policy.
+--   · AN UPDATE that grew an already-accepted row past the bound: refused,
+--     23514. The bound holds for the whole lifetime of the row, not its birth.
+--   · DROP THE CONSTRAINT AND REPEAT THE SAME INSERT: it lands, 287343 bytes
+--     stored. So the refusals above are this file doing the work and not some
+--     other guard further up — the planted-defect discipline
+--     migrations-apply-check.sh:485 uses on itself, applied here.
+--
+-- The `'null'::jsonb` line is why there are two constraints and not one: its
+-- octet_length is 4, so it passes a size check while being no map at all.
+--
+-- ═══════════════════════════════════════════════════════════════════════════
+-- WHAT IS NOT MEASURED
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+--   · The hosted plane. WRITTEN, NOT APPLIED. This file has touched nothing
+--     until the founder runs `supabase db push`.
+--   · The row count on that plane (above).
+--   · The cost of the `jsonb_out` this adds to each write, against a populated
+--     table, under load. Not measured; argued from write frequency only.
+--   · The +8.00% figure is one realistic fixture, not a distribution. It is an
+--     illustration of the direction, and the direction is the load-bearing part.
+--   · The direction itself is measured over TWELVE fixtures, not proved. It is
+--     an argument from how jsonb_out works (it adds separators and expands
+--     numerics; it has no branch that removes bytes) plus twelve observations
+--     that agree with it. If a value is ever found where Postgres measures LESS
+--     than the handler, this constraint stops being sound and this file is the
+--     one to reopen.
+--   · The measuring cluster was SQL_ASCII / collation C — what `initdb` under
+--     `LC_ALL=C` produces, which is migrations-apply-check.sh:20's doing and not
+--     this file's. The hosted database is UTF8. `octet_length` counts bytes in
+--     both, and the Hebrew fixture (235606 UTF-16 units, 262374 UTF-8 bytes)
+--     was counted as 281496 bytes here, so multi-byte characters were not being
+--     collapsed to one byte. The numbers transfer; they were not re-measured
+--     under UTF8.
+--   · Nothing here changes `schema`'s check or either RLS policy. Both are
+--     20260829180000's and are deliberately untouched.
+
+do $$
+begin
+  -- ── FIRST, THAT THERE IS A MAP AT ALL ──────────────────────────────────
+  --
+  -- `map jsonb not null` refuses SQL NULL and admits `'null'::jsonb`, `'[]'`,
+  -- `'"a string"'` and `'3'` — every one of which is a legal jsonb value and
+  -- none of which is a map. That is 20260824090000's scar in a different
+  -- column: a row of nulls is not a yes, and a JSON null passing a NOT NULL is
+  -- the same trick. `checkCompanyMap` refuses all four with `map_not_object`,
+  -- and — the point of this file — refuses them in one caller only.
+  --
+  -- It is a SEPARATE constraint from the size bound on purpose. They fail for
+  -- different reasons and can be dropped independently, and the size bound
+  -- means something only once the value it measures is a container: the
+  -- octet_length of `'null'::jsonb` is 4, so a JSON null sails through a size
+  -- check while being nothing at all. `jsonb_typeof` reads the value's header
+  -- and does not serialise it, so this one is genuinely free.
+  --
+  -- It does NOT check `areas` — that is the handler's shape gate
+  -- (`map_no_areas`, `map_area_malformed`, and the contents walk that is the
+  -- load-bearing one), and pulling the whole schema into SQL would be a second
+  -- copy of a validator, which is the failure this file's own header warns
+  -- about. This asserts only the thing the column type failed to: it is an
+  -- object.
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.company_maps'::regclass
+      and conname = 'company_maps_map_is_a_json_object'
+  ) then
+    alter table public.company_maps
+      add constraint company_maps_map_is_a_json_object
+      check (jsonb_typeof(map) = 'object');
+  end if;
+
+  -- ── AND THEN, THAT IT IS A SUMMARY ─────────────────────────────────────
+  --
+  -- 262144 = 256 * 1024 = COMPANY_MAP_MAX_BYTES (functions/_shared/repo-scan.ts),
+  -- which is the number in criterion 1 of the acceptance table — that file is
+  -- `docs/ACCEPTANCE-23.md` at the WORKSPACE root, one level above this repo,
+  -- and not `sessiontwin/docs/`, which has no such file; repo-scan.ts cites it
+  -- in the shorter, ambiguous form. It is not a preference of
+  -- this file's. The literal is written out rather than composed, because a
+  -- constraint expression is stored as text in the catalogue and `256 * 1024`
+  -- would be folded to `262144` there anyway — better that the file and
+  -- `pg_get_constraintdef` read the same.
+  --
+  -- The unit is POSTGRES'S serialisation, not the handler's. See the header:
+  -- this number is >= the handler's on the same map, always, so this can never
+  -- admit an oversize map and can occasionally refuse a legal one.
+  --
+  -- Written VALID. Deliberate — see the header.
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.company_maps'::regclass
+      and conname = 'company_maps_map_is_a_summary_not_an_archive'
+  ) then
+    alter table public.company_maps
+      add constraint company_maps_map_is_a_summary_not_an_archive
+      check (octet_length(map::text) <= 262144);
+  end if;
+end $$;
+
+comment on constraint company_maps_map_is_a_json_object on public.company_maps is
+  'The map is a JSON object. `map jsonb not null` admits ''null''::jsonb, ''[]'', a bare string and a bare number — all legal jsonb, none of them a map, and a JSON null passing a NOT NULL is 20260824090000''s "a row of nulls is not a yes" in a jsonb column. checkCompanyMap (functions/_shared/repo-scan.ts) refuses them as `map_not_object`, in one caller; this refuses them for every writer, including service_role, which bypasses the RLS on this table by definition. Deliberately NOT a schema validator: `areas` and the no-file-contents walk stay in the handler. jsonb_typeof reads the header and does not serialise, so this costs nothing.';
+
+comment on constraint company_maps_map_is_a_summary_not_an_archive on public.company_maps is
+  'A map is a summary, not an archive: at most 262144 bytes = COMPANY_MAP_MAX_BYTES (functions/_shared/repo-scan.ts) = criterion 1''s "≤256 KB" in ACCEPTANCE-23.md, which lives in the WORKSPACE-root docs/ and not in sessiontwin/docs/. READ THE UNIT BEFORE QUOTING THIS: octet_length(map::text) is POSTGRES''S serialisation, which is spaced (`{"a": 1}`) where JSON.stringify is not, and which renders 1e+308 as 309 digits. It is therefore always >= the handler''s TextEncoder(JSON.stringify(map)).length on the same map — measured 2026-09-01 at +8.00% on a realistic map (51063 -> 55147), +49.7% on an array of single digits, and 41x on exponent-notation numbers (3762 -> 155785), with no fixture in twelve where Postgres measured less. The consequence is the useful one: this constraint can never admit a map the handler would refuse for size, and it may occasionally refuse one the handler accepted (compact size above ~242726 bytes; measured with a 262066-byte map, refused at 282990), which surfaces as a 500 from report/index.ts rather than a 400 map_too_large. Added VALID, not NOT VALID: company_maps had zero rows, so unlike verdicts_a_measured_verdict_cites_evidence there is nothing to grandfather and "every row satisfies this" is a sentence a reader may actually say. To undo: alter table public.company_maps drop constraint company_maps_map_is_a_summary_not_an_archive;';

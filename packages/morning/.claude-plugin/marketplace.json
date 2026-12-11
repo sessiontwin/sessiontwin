@@ -1,0 +1,18 @@
+{
+  "name": "sessiontwin",
+  "description": "SessionTwin plugins for Claude Code.",
+  "owner": {
+    "name": "SessionTwin",
+    "url": "https://github.com/sessiontwin"
+  },
+  "plugins": [
+    {
+      "name": "workforce",
+      "source": "./employees",
+      "description": "64 company roles as Claude Code agents, across 13 departments.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "tags": ["agents", "roles", "company"]
+    }
+  ]
+}

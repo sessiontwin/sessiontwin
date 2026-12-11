@@ -1,0 +1,60 @@
+{
+  "id": "B3",
+  "family": "B",
+  "name": "Stop permanently / abandon",
+  "reversibility": "irreversible \u2014 work is sealed, never deleted",
+  "observableInputs": [
+    "budget exhaustion",
+    "repair cap exhaustion",
+    "an explicit human instruction",
+    "whether compensable effects remain outstanding",
+    "whether any participant has been launched in this run, and whether every refusal so far names an unmet precondition of the machine"
+  ],
+  "deterministicPolicy": "Automatic only on declared exhaustion (budget or launch cap) with on_exhausted: abandon. Every other path requires a human. An unmet precondition refused before any launch (D11, 2026-10-20) is never an abandonment: when every participant was skipped for a named, fixable reason (isolation opt-in, missing hooks, no --script, binary not on PATH), none failed the comprehension gate and nothing has launched in this run, `stwin run` records a refuse-precondition SupervisorDecision, exits 12 and leaves the phase unchanged, so a re-run with the precondition met proceeds.",
+  "learnedPolicy": "None. A learned decision to abandon someone's night is not a decision anyone wants delegated.",
+  "confidence": {
+    "gates": [
+      {
+        "below": 0.7,
+        "mayDecide": "nothing \u2014 queue for the human"
+      },
+      {
+        "range": [
+          0.7,
+          0.9
+        ],
+        "mayDecide": "PURE or REVERSIBLE only"
+      },
+      {
+        "atLeast": 0.9,
+        "mayDecide": "up to COMPENSABLE, with a revocation window and a morning receipt"
+      }
+    ],
+    "neverRegardlessOfConfidence": "IRREVERSIBLE always reaches a human",
+    "formula": "not applicable for the discretionary case"
+  },
+  "auditTrail": {
+    "eventType": "DecisionMade",
+    "fields": [
+      "decisionId",
+      "class:B3",
+      "outcome",
+      "confidence",
+      "deterministic_rules_fired[]",
+      "preferences_consulted[{id,support,evidence_seqs}]",
+      "bundle_digest",
+      "twin_version",
+      "counterfactual",
+      "reason",
+      "outstanding_compensable_effects[]"
+    ]
+  },
+  "notes": "Abandoning must offer compensation for every outstanding compensable effect before sealing. D11 is reversible by the founder: removing the refuse-precondition branch in src/supervise.js run() restores the old abandon on the same path.",
+  "neverRules": [
+    "never turn a deterministic DENY into an ALLOW",
+    "never authorize an IRREVERSIBLE effect at any confidence",
+    "never decide without an audit record",
+    "never modify its own preference bundle or policy",
+    "never let a model output be the decision \u2014 only a labelled input"
+  ]
+}

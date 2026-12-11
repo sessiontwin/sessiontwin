@@ -1,0 +1,115 @@
+{
+  "name": "CustomerCase",
+  "type": "object",
+  "title": "CustomerCase",
+  "description": "Persistent customer interaction — one customer, one timeline, one truth. Not an email thread.",
+  "properties": {
+    "workspace_id": { "type": "string" },
+    "owner_email": { "type": "string", "description": "Denormalized for RLS." },
+    "member_emails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "case_number": {
+      "type": "string",
+      "description": "Human-readable case id, e.g. CS-A1B2C3."
+    },
+    "customer_email": { "type": "string" },
+    "customer_name": { "type": "string" },
+    "customer_company": { "type": "string" },
+    "channel": {
+      "type": "string",
+      "enum": ["email", "chat", "slack", "discord", "whatsapp", "sms", "twitter", "linkedin", "form"],
+      "default": "email"
+    },
+    "channel_thread_id": {
+      "type": "string",
+      "description": "The channel's own conversation id, namespaced (e.g. \"email:18f0a…\" from Gmail's threadId). It is what keeps two unrelated threads from one address apart: without it the second thread appended to the first case and the newer subject overwrote the older one. A message that arrives with a thread id may only join the case holding that same id."
+    },
+    "subject": { "type": "string", "maxLength": 500 },
+    "status": {
+      "type": "string",
+      "enum": ["open", "pending", "human_required", "escalated", "resolved", "closed"],
+      "default": "open"
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["low", "normal", "high", "critical"],
+      "default": "normal"
+    },
+    "sentiment": {
+      "type": "string",
+      "enum": ["positive", "neutral", "negative", "frustrated"],
+      "default": "neutral"
+    },
+    "intent": { "type": "string", "maxLength": 200 },
+    "category": { "type": "string", "maxLength": 120 },
+    "assigned_role": {
+      "type": "string",
+      "description": "AI Customer Success role id."
+    },
+    "owner_human": {
+      "type": "string",
+      "description": "Human owner email when escalated."
+    },
+    "products_used": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "subscription_tier": { "type": "string" },
+    "open_issues": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "resolved_issues": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "needs_founder": { "type": "boolean", "default": false },
+    "needs_engineering": { "type": "boolean", "default": false },
+    "needs_billing": { "type": "boolean", "default": false },
+    "needs_legal": { "type": "boolean", "default": false },
+    "risk_level": {
+      "type": "string",
+      "enum": ["low", "medium", "high"],
+      "default": "low"
+    },
+    "suggested_response": { "type": "string", "maxLength": 8000 },
+    "policy_refs": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "linked_mission_ids": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "linked_objective_id": {
+      "type": "string",
+      "description": "The one Objective the Customer Operations Super Agent opened for this case. It is also the idempotency key for opening one: a case that already has this never gets a second manager, however many times the cron runs. CustomerCase stays the customer's truth and Mission stays the work (§11: CustomerCase ≠ Mission) — this links them without merging them."
+    },
+    "closed_reason": {
+      "type": "string",
+      "enum": ["answered_by_human", "merged_duplicate"],
+      "description": "WHY a case carries a closed status, and the field that stops the Resolved tile from lying. `merged_duplicate` is bookkeeping — the duplicate-merge writes it and nobody answered that customer, so it is excluded from stats.resolved. `answered_by_human` is the only real resolution: a person states that they replied. There is no machine-written value."
+    },
+    "closed_by": {
+      "type": "string",
+      "description": "Email of the PERSON who closed the case. A resolution with no closer is a fabricated status (§38), so closeCase refuses without one and no machine principal can reach the action that sets it."
+    },
+    "last_message_at": { "type": "string", "format": "date-time" },
+    "resolved_at": { "type": "string", "format": "date-time" }
+  },
+  "required": ["workspace_id", "owner_email", "customer_email", "subject"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

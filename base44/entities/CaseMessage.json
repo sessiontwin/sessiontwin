@@ -1,0 +1,69 @@
+{
+  "name": "CaseMessage",
+  "type": "object",
+  "title": "CaseMessage",
+  "description": "One event on a Customer Case timeline — inbound, outbound, note, escalation, or cross-department update.",
+  "properties": {
+    "case_id": { "type": "string" },
+    "workspace_id": { "type": "string" },
+    "owner_email": { "type": "string" },
+    "member_emails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "inbound",
+        "outbound",
+        "note",
+        "escalation",
+        "task",
+        "system",
+        "engineering_update",
+        "billing_update",
+        "product_update"
+      ],
+      "default": "inbound"
+    },
+    "channel": {
+      "type": "string",
+      "enum": ["email", "chat", "slack", "discord", "whatsapp", "sms", "twitter", "linkedin", "form", "internal"],
+      "default": "email"
+    },
+    "author_name": { "type": "string" },
+    "author_email": { "type": "string" },
+    "body": { "type": "string", "maxLength": 16000 },
+    "external_id": {
+      "type": "string",
+      "description": "Upstream channel id (e.g. Gmail message id) for idempotent ingest."
+    },
+    "intelligence": {
+      "type": "object",
+      "description": "Snapshot of conversation intelligence at ingest time."
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "url": { "type": "string" }
+        }
+      }
+    }
+  },
+  "required": ["case_id", "workspace_id", "owner_email", "body"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

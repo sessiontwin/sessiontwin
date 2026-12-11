@@ -1,0 +1,116 @@
+{
+  "name": "Contract",
+  "type": "object",
+  "title": "Contract",
+  "description": "What 'done' means for one mission, written before the work starts and never again. This entity is the product's central claim expressed as a permission rather than a promise: `update` and `delete` are false, so the worker that is trying to satisfy the bar has no path to lowering it. Everything else in the system is a consequence of that one line.",
+  "properties": {
+    "mission_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "checks": {
+      "type": "array",
+      "description": "Each check is a named, machine-decidable assertion. A contract of vague intentions is a contract the worker can argue its way past.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ci_passes",
+              "output_matches",
+              "artifact_exists"
+            ],
+            "description": "`ci_passes` is the real one: the repository's own test suite, run by GitHub Actions on a clean checkout, in a process the worker has no token for. `output_matches` is for missions with no repository. `unit_test` was removed after deploying proved Base44 functions cannot execute submitted code at all."
+          },
+          "spec": {
+            "type": "object",
+            "description": "For unit_test: {fn, cases:[{args, expect}]}. Read by the verifier, never by the worker."
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "kind"
+        ]
+      }
+    },
+    "budget": {
+      "type": "object",
+      "description": "The stops. A mission that cannot converge must end, not run until someone notices.",
+      "properties": {
+        "max_attempts": {
+          "type": "integer",
+          "default": 4
+        },
+        "max_steps": {
+          "type": "integer",
+          "default": 60
+        }
+      }
+    },
+    "frozen_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Denormalised from the mission. A contract describes what someone asked for and how it will be judged."
+    },
+    "workspace_member_emails": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Snapshot of the mission's workspace members, denormalised so a teammate can read the frozen contract without a join RLS cannot express."
+    },
+    "workspace_id": {
+      "type": "string",
+      "description": "Denormalised workspace id for ACL heal sweeps."
+    },
+    "acl_epoch": {
+      "type": "integer",
+      "description": "Matches Workspace.acl_epoch when member strip/heal is current."
+    },
+    "original_owner_email": {
+      "type": "string",
+      "description": "The real owner, parked here at publish so unpublish can restore the owner's access after redaction."
+    },
+    "is_public": {
+      "type": "boolean",
+      "default": false,
+      "description": "Marks one mission as a public exhibit. Anonymous visitors can read it and nothing else — the owner rule still governs every other row. This exists because the first deployed page replayed a script: a visitor saw a mission that had happened to somebody, sometime, and could check none of it. A real mission they can audit themselves is a different claim."
+    }
+  },
+  "required": [
+    "mission_id",
+    "checks"
+  ],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        {
+          "data.is_public": true
+        },
+        {
+          "data.owner_email": "{{user.email}}"
+        },
+        {
+          "data.workspace_member_emails": { "$in": ["{{user.email}}"] }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": false,
+    "delete": false
+  }
+}

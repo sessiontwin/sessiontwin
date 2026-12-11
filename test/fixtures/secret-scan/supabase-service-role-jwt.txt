@@ -1,0 +1,7 @@
+# control: supabase-service-role-jwt
+# POSITIVE CONTROL for bin/check-tree-secrets.js. The value below is FAKE: random bytes
+# shaped like the real credential, generated 2026-09-17 by crypto.randomBytes, never
+# issued by anyone, valid nowhere. It exists so the scanner proves, on every run, that the
+# pattern named "supabase-service-role-jwt" still finds what it claims to find. If the scanner does not
+# report exactly this one match here, the instrument is broken and the run exits 2.
+SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxc3l2dWZjeXR3b2dlcHprZnhsIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjoyMDAwMDAwMDAwfQ.yIFaFIvipOSbRrMVNBmaJUTvRjVhc__ic2lYEXZgevk

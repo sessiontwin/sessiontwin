@@ -1,0 +1,4 @@
+.stwin/
+__pycache__/
+*.pyc
+.morning-scratch

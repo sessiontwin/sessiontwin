@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"node\" \"$CLAUDE_PROJECT_DIR/.stwin/hooks/pre-tool.mjs\"; rc=$?; [ \"$rc\" -eq 0 ] || [ \"$rc\" -eq 2 ] || [ ! -s \"$CLAUDE_PROJECT_DIR/.stwin/events.jsonl\" ] || { echo \"stwin: refusing — the governance hook pre-tool.mjs did not give a verdict (exit $rc) and this repository is under a mission\" >&2; rc=2; }; exit \"$rc\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"node\" \"$CLAUDE_PROJECT_DIR/.stwin/hooks/post-tool.mjs\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

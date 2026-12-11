@@ -1,0 +1,42 @@
+-- A MAC APPROVED INTO A COMPANY IS FOUND BY ITS INDEX (TECH-DEBT M1).
+--
+-- `device_pairings.approved_workspace_id` references `workspaces (id)` ON
+-- DELETE CASCADE (20260927120000) and had no index. Two statements look rows up
+-- by it:
+--
+--   1. Deleting a company. The one `workspaces` delete makes PostgreSQL run
+--      `delete from device_pairings where approved_workspace_id = $1`, and with
+--      no index led by that column the only plan is a sequential scan of every
+--      company's pairings. Decided rows are kept, not swept (20260929124500), so
+--      this table only grows.
+--   2. `redeem_device_pair` (20260929123000) spends the approval in the
+--      credential's transaction:
+--
+--          update public.device_pairings
+--          set status = 'consumed', consumed_at = now()
+--          where approved_workspace_id = p_workspace_id
+--            and pair_id = p_pair_id
+--            and status = 'approved';
+--
+-- The 2026-09-18 sweep (20260918091000) that indexed nine such keys matched
+-- columns NAMED `workspace_id`, so this one — named apart on purpose, because a
+-- pending pairing belongs to no company — was never asked about.
+-- `scripts/migrations-apply-check.sh` now sweeps by the constraint's own column
+-- (`conkey`) and fails on any key that references `workspaces` without an index
+-- led by it; before this file it named exactly this column.
+--
+-- PARTIAL, AND WHY THE PREDICATE IS SAFE. A pending, denied or
+-- expired-before-approval row has `approved_workspace_id` NULL and can never be
+-- found by `= $1`, so it is left out and the index holds decided rows only.
+-- Both statements above filter with `=`, a strict operator, which implies
+-- `approved_workspace_id is not null` — so the planner may use it for both.
+-- `pair_id` second serves the redeem's second equality.
+--
+-- NOT MEASURED: any timing. On the gate's fixture-sized cluster PostgreSQL
+-- rightly prefers a sequential scan; what is claimed is which plans are
+-- AVAILABLE, a structural fact. `create index` and not `concurrently`, for the
+-- reason 20260918091000 gives: the runner wraps each file in a transaction.
+
+create index if not exists device_pairings_approved_workspace_idx
+  on public.device_pairings (approved_workspace_id, pair_id)
+  where approved_workspace_id is not null;

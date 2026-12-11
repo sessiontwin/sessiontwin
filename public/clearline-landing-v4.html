@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0a08">
+  <title>sessiontwin — the company for the Claude and Cursor you already pay for</title>
+  <meta name="description" content="Bring Claude or Cursor. You already pay them. This is the company around it — not the model.">
+  <link rel="icon" href="/brand/mark.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
+  <link rel="preload" as="image" href="/characters/clearline/clearline-cast-elena.webp">
+  <style>
+    @font-face { font-family: "Bangers"; src: url("/brand/fonts/Bangers-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "IBM Plex Sans"; src: url("/brand/fonts/IBMPlexSans-var.woff2") format("woff2"); font-weight: 100 700; font-display: swap; }
+    @font-face { font-family: "Varela Round"; src: url("/brand/fonts/VarelaRound-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+
+    :root {
+      --ink: #0c0a08;
+      --paper: #f3eee3;
+      --brass: #c4a46a;
+      --mute: #8a8174;
+      --sky: #8eabc0;
+      --display: "Bangers", Impact, sans-serif;
+      --sans: "IBM Plex Sans", ui-sans-serif, sans-serif;
+      --ui: "Varela Round", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: transparent; color: var(--paper); }
+    html { scroll-behavior: smooth; }
+    body {
+      font: 400 16px/1.35 var(--sans);
+      letter-spacing: .02em;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    h1, h2, p { margin: 0; }
+    img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 14%; }
+    :focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+    /* Skip link (legal audit L-15, 2026-11-13): off-screen and invisible until
+       it takes keyboard focus, so the page looks exactly as it did. It is the
+       first focusable element; /legal/accessibility.html says every page has one. */
+    .skip {
+      position: absolute; left: 12px; top: -200px; z-index: 100;
+      padding: 10px 14px; background: var(--paper); color: var(--ink);
+      font: 400 15px/1.2 var(--ui);
+    }
+    .skip:focus, .skip:focus-visible { top: 12px; }
+
+    .bar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      width: min(1100px, calc(100vw - 28px));
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 8px 10px 8px 14px;
+      background: rgba(255, 255, 255, .16);
+      border: 1px solid rgba(255, 255, 255, .34);
+      backdrop-filter: blur(22px) saturate(1.4);
+      -webkit-backdrop-filter: blur(22px) saturate(1.4);
+      box-shadow: 0 12px 40px rgba(12, 10, 8, .22);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand img { width: 44px; height: 44px; object-fit: contain; }
+    .brand b {
+      font: 400 26px/.9 var(--display);
+      letter-spacing: .06em;
+      color: var(--paper);
+      -webkit-text-stroke: 0.045em #0c0a08;
+      paint-order: stroke fill;
+    }
+    .bar nav {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 26px;
+    }
+    .bar nav a {
+      font: 400 22px/.9 var(--display);
+      letter-spacing: .05em;
+      color: var(--paper);
+      -webkit-text-stroke: 0.05em #0c0a08;
+      paint-order: stroke fill;
+    }
+    .bar nav a:hover { color: #fff; }
+    .go {
+      display: inline-flex; align-items: center;
+      min-height: 40px; padding: 0 16px;
+      border: 1px solid currentColor;
+      font: 500 12px/1 var(--ui);
+      letter-spacing: .14em; text-transform: uppercase;
+      background: var(--paper); color: var(--ink);
+    }
+    .bar .go {
+      min-height: 44px;
+      padding: 0 18px;
+      border: 0;
+      font: 400 20px/.9 var(--display);
+      letter-spacing: .05em;
+      text-transform: none;
+      color: var(--ink);
+      background: var(--paper);
+      -webkit-text-stroke: 0;
+    }
+
+    .world {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .world video {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      object-position: center center;
+    }
+    .world::after {
+      content: "";
+      position: absolute; inset: 0;
+      background:
+        linear-gradient(90deg, rgba(12,10,8,.4) 0%, transparent 52%),
+        linear-gradient(180deg, rgba(12,10,8,.1) 28%, rgba(12,10,8,.52) 100%);
+    }
+    .reel, .floor, .close, footer { position: relative; z-index: 1; }
+    .reel-card {
+      min-height: 100svh;
+      display: grid;
+      place-items: end start;
+      padding: 12vh 8vw 10vh;
+      pointer-events: none;
+    }
+    .k {
+      font: 400 12px/1 var(--ui);
+      letter-spacing: .22em; text-transform: uppercase;
+      color: var(--brass);
+      margin-bottom: 16px;
+    }
+    .t {
+      font-family: var(--display);
+      font-size: clamp(52px, 11vw, 140px);
+      letter-spacing: .04em;
+      line-height: .9;
+      max-width: 14ch;
+    }
+    .reel-card .t, .floor .t {
+      -webkit-text-stroke: 0.028em #0c0a08;
+      paint-order: stroke fill;
+    }
+    .one {
+      margin-top: 20px;
+      max-width: 28ch;
+      font-size: 18px;
+      color: rgba(243,238,227,.84);
+    }
+    .reel-card .one {
+      -webkit-text-stroke: 0.045em #0c0a08;
+      paint-order: stroke fill;
+    }
+
+    .floor {
+      background: transparent;
+      color: var(--paper);
+      padding: 10vh 0 8vh;
+      overflow: hidden;
+    }
+    .floor .head {
+      padding: 0 7vw 36px;
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 24px;
+    }
+    .floor .t { max-width: 12ch; }
+    .floor .note {
+      max-width: 28ch;
+      font-size: 14px;
+      color: rgba(243,238,227,.82);
+      padding-bottom: 8px;
+      -webkit-text-stroke: 0.04em #0c0a08;
+      paint-order: stroke fill;
+    }
+    .roll { overflow: hidden; }
+    .track {
+      display: flex;
+      gap: 16px;
+      width: max-content;
+      animation: roll 48s linear infinite;
+    }
+    .hire {
+      flex: 0 0 300px;
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid #e4ddd0;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(12,10,8,.28);
+    }
+    .hire img {
+      height: 220px;
+      object-position: center 12%;
+    }
+    .hire div { padding: 16px 16px 18px; }
+    .hire b {
+      display: block;
+      font-family: var(--display);
+      font-size: 28px;
+      letter-spacing: .04em;
+      line-height: 1;
+      color: #0c0a08;
+    }
+    .hire small {
+      display: block;
+      margin: 8px 0 10px;
+      font: 400 11px/1 var(--ui);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--mute);
+    }
+    .hire p {
+      font-size: 14px;
+      line-height: 1.4;
+      color: #3a342c;
+    }
+    @keyframes roll {
+      to { transform: translateX(-50%); }
+    }
+    .close {
+      background: var(--paper);
+      color: var(--ink);
+      padding: 48px 8vw 56px;
+    }
+    .close .t {
+      max-width: 16ch;
+      font-size: clamp(32px, 5vw, 56px);
+    }
+    .close .one {
+      color: #5c564c;
+      margin-top: 10px;
+    }
+    .close .go { margin-top: 28px; }
+    .qa {
+      margin-top: 40px;
+      max-width: 640px;
+    }
+    .qa-kicker {
+      font: 400 12px/1 var(--ui);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--mute);
+      margin-bottom: 8px;
+    }
+    .qa details {
+      border-bottom: 1px solid #ddd4c6;
+    }
+    .qa summary {
+      list-style: none;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 18px 0;
+      cursor: pointer;
+      font: 400 24px/.95 var(--display);
+      letter-spacing: .04em;
+    }
+    .qa summary::-webkit-details-marker { display: none; }
+    .qa summary::after {
+      content: "+";
+      flex: 0 0 auto;
+      font: 400 22px/1 var(--display);
+      color: var(--mute);
+    }
+    .qa details[open] summary::after { content: "–"; }
+    .qa details p {
+      margin: 0;
+      padding: 0 0 20px;
+      max-width: 46ch;
+      color: #5c564c;
+      font: 400 16px/1.5 var(--sans);
+    }
+
+    footer {
+      padding: 20px 28px 28px;
+      display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      font-size: 12px; color: var(--mute);
+      background: var(--ink);
+    }
+    footer nav { display: flex; gap: 16px; flex-wrap: wrap; }
+
+    @media (max-width: 800px) {
+      .t { font-size: clamp(44px, 14vw, 84px); }
+      .floor .head { display: block; }
+      .floor .note { margin-top: 14px; }
+      .hire { flex-basis: 240px; }
+      .hire img { height: 190px; }
+      .bar { top: 10px; width: calc(100vw - 20px); gap: 10px; padding: 7px 8px 7px 10px; }
+      .brand img { width: 36px; height: 36px; }
+      .brand b { font-size: 20px; }
+      .bar nav { display: none; }
+      .qa summary { font-size: 22px; padding: 16px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .world video { display: none; }
+      .world {
+        background: #1a1410 url("/characters/clearline/clearline-cast-elena.webp") center 16% / cover no-repeat;
+      }
+      .track { animation: none; overflow-x: auto; max-width: 100%; }
+      html { scroll-behavior: auto; }
+    }
+    .cta-note { opacity: .72; font-weight: 400; white-space: nowrap; }
+  .cta-sub { margin: 10px 0 0; opacity: .72; font-size: 14px; max-width: 46ch; }
+</style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="world" aria-hidden="true">
+    <video autoplay muted loop playsinline poster="/characters/clearline/clearline-cast-elena.webp">
+      <source src="/brand/outpost-hero-loop-v4.mp4" type="video/mp4">
+    </video>
+  </div>
+
+  <header class="bar">
+    <a class="brand" href="/">
+      <img src="/brand/mark.svg" alt="">
+      <b>sessiontwin</b>
+    </a>
+    <nav>
+      <a href="#office">Office</a>
+      <a href="#floor">Floor</a>
+      <a href="#bill">Plan</a>
+      <a href="#ask">Ask</a>
+    </nav>
+    <!-- The door says what it is BEFORE the user knocks. Public signup is closed
+         (Login.jsx reads signup_status and shows it), and until 2026-09-17 a
+         stranger learnt that only after clicking — the audit's row 1. -->
+    <a class="go" id="header-cta" href="/login">Sign in <span class="cta-note">&middot; invite&nbsp;only</span></a>
+  </header>
+
+  <main id="main">
+  <section class="reel" id="office">
+    <article class="reel-card">
+      <div>
+        <p class="k">The office</p>
+        <h1 class="t">The company. Not the model.</h1>
+        <p class="one">Bring Claude or Cursor. You already pay them. This is the company around it.</p>
+      </div>
+    </article>
+    <article class="reel-card">
+      <div>
+        <p class="k">How it works</p>
+        <h2 class="t">Hire. They work. You judge.</h2>
+        <p class="one">A person on your Mac. In Claude. You decide.</p>
+      </div>
+    </article>
+  </section>
+
+  <section class="floor" id="floor" aria-label="Example office">
+    <div class="head">
+      <div>
+        <p class="k">Example office</p>
+        <h2 class="t">I'm on your machine.</h2>
+      </div>
+      <p class="note">How the office is drawn — not your live headcount. Hire one. They work in Claude. You judge.</p>
+    </div>
+    <div class="roll">
+      <div class="track">
+        <article class="hire"><img src="/characters/clearline/clearline-cast-elena-600.webp" srcset="/characters/clearline/clearline-cast-elena-600.webp 600w, /characters/clearline/clearline-cast-elena.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Elena"><div><b>I'm Elena.</b><small>Chief of Staff</small><p>I keep the office moving. When it needs you, I put it on your desk.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-sarah-600.webp" srcset="/characters/clearline/clearline-cast-sarah-600.webp 600w, /characters/clearline/clearline-cast-sarah.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Sarah"><div><b>I'm Sarah.</b><small>Engineering</small><p>I write on your Mac, in Claude. You get the work. You judge.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-maya-600.webp" srcset="/characters/clearline/clearline-cast-maya-600.webp 600w, /characters/clearline/clearline-cast-maya.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Maya"><div><b>I'm Maya.</b><small>Design</small><p>I make it look like a company, not a chat.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-james-600.webp" srcset="/characters/clearline/clearline-cast-james-600.webp 600w, /characters/clearline/clearline-cast-james.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="James"><div><b>I'm James.</b><small>Counsel</small><p>I stop what shouldn't ship. You decide if it goes.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-emma-600.webp" srcset="/characters/clearline/clearline-cast-emma-600.webp 600w, /characters/clearline/clearline-cast-emma.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Emma"><div><b>I'm Emma.</b><small>Product</small><p>I turn the jam into a job. Then I stay on it.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-alex-600.webp" srcset="/characters/clearline/clearline-cast-alex-600.webp 600w, /characters/clearline/clearline-cast-alex.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Alex"><div><b>I'm Alex.</b><small>Growth</small><p>I find the next door. You say which one we walk through.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-david-600.webp" srcset="/characters/clearline/clearline-cast-david-600.webp 600w, /characters/clearline/clearline-cast-david.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="David"><div><b>I'm David.</b><small>Research</small><p>I check the claim before anyone treats it as true.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-elena-600.webp" srcset="/characters/clearline/clearline-cast-elena-600.webp 600w, /characters/clearline/clearline-cast-elena.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Elena"><div><b>I'm Elena.</b><small>Chief of Staff</small><p>I keep the office moving. When it needs you, I put it on your desk.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-sarah-600.webp" srcset="/characters/clearline/clearline-cast-sarah-600.webp 600w, /characters/clearline/clearline-cast-sarah.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Sarah"><div><b>I'm Sarah.</b><small>Engineering</small><p>I write on your Mac, in Claude. You get the work. You judge.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-maya-600.webp" srcset="/characters/clearline/clearline-cast-maya-600.webp 600w, /characters/clearline/clearline-cast-maya.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Maya"><div><b>I'm Maya.</b><small>Design</small><p>I make it look like a company, not a chat.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-james-600.webp" srcset="/characters/clearline/clearline-cast-james-600.webp 600w, /characters/clearline/clearline-cast-james.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="James"><div><b>I'm James.</b><small>Counsel</small><p>I stop what shouldn't ship. You decide if it goes.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-emma-600.webp" srcset="/characters/clearline/clearline-cast-emma-600.webp 600w, /characters/clearline/clearline-cast-emma.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Emma"><div><b>I'm Emma.</b><small>Product</small><p>I turn the jam into a job. Then I stay on it.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-alex-600.webp" srcset="/characters/clearline/clearline-cast-alex-600.webp 600w, /characters/clearline/clearline-cast-alex.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="Alex"><div><b>I'm Alex.</b><small>Growth</small><p>I find the next door. You say which one we walk through.</p></div></article>
+        <article class="hire"><img src="/characters/clearline/clearline-cast-david-600.webp" srcset="/characters/clearline/clearline-cast-david-600.webp 600w, /characters/clearline/clearline-cast-david.webp 1024w" sizes="(max-width: 800px) 240px, 300px" width="300" height="220" loading="lazy" decoding="async" alt="David"><div><b>I'm David.</b><small>Research</small><p>I check the claim before anyone treats it as true.</p></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="close" id="bill">
+    <h2 class="t">The user pays for the workers already. This is the company they work in.</h2>
+    <p class="one">Tokens stay on your bill. We sell the company — not the model.</p>
+    <div class="qa" id="defeats">
+      <p class="qa-kicker">What this does not do</p>
+      <details id="ask">
+        <summary>Is Cursor ready?</summary>
+        <p>No. Cursor stays Blocked until LIVE-PROVEN — hire Claude Code today. The &times;1 you may have seen elsewhere is the <em>loop</em> closing once on production, not Cursor. Paying users stay blocked on the founder.</p>
+      </details>
+      <details>
+        <summary>Can I really leave it overnight?</summary>
+        <p>Not yet. The loop closed once — a qualifying night has never run. Once is not a night.</p>
+      </details>
+      <details>
+        <summary>What happens after Sign in?</summary>
+        <p>Sign in, connect this Mac, pick a repo, state one objective. <strong>&ldquo;Connect this Mac&rdquo; downloads one folder: a helper, and what it installs into ~/.sessiontwin on this Mac. It needs Node already on this Mac &mdash; it does not install Node.</strong> The helper is unsigned, so macOS warns you the first time you open it. This page invents no customer count.</p>
+      </details>
+      <details>
+        <summary>Is a claimed mission locked?</summary>
+        <p>The claim on a mission is a lease, not a lock. The downloadable evidence bundle is not on this plane yet. Green is the floor, not the ceiling — it grades work from outside the process that did it.</p>
+      </details>
+    </div>
+    <a class="cta-band go" id="hero-cta-primary" href="/login">Sign in <span class="cta-note">&middot; invite&nbsp;only</span></a>
+    <p class="cta-sub">Accounts are opened by us, one at a time. If you have not been sent an invitation, this door will say so rather than take your details.</p>
+  </section>
+  </main>
+
+  <footer>
+    <p>sessiontwin</p>
+    <nav>
+      <a href="/legal/">Legal</a>
+      <a href="/legal/privacy-policy.html">Privacy</a>
+      <a href="/legal/terms.html">Terms</a>
+    </nav>
+  </footer>
+  <!-- No script. Until 2026-09-17 this page imported a module whose landing
+       hook fetched the abandoned plane's SDK from a third-party CDN on every
+       visit, to upgrade the CTA for a plane the product has left. The CTA
+       stands as authored (Sign in -> /login).
+       docs/open/landing-still-loads-the-abandoned-sdk.md -->
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "sessiontwin-verify",
+  "version": "0.1.0",
+  "description": "Done gate for Claude Code. A Stop and SubagentStop hook refuses 'done' until the bar you committed (.stwin/done-when, or your detected test command) passes on a clean copy of the work, with committed tests put back first; after a bounded number of blocks it lets Claude stop and records the work as NOT done. Every verdict gets a hash-chained receipt in .stwin/receipts. A local MCP server reads and proposes the bar, runs the check, and reads receipts. It does not govern individual tool calls, and the verifier still runs your project's own code: see KNOWN-LIMITS.",
+  "author": {
+    "name": "SessionTwin"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "verification",
+    "done-gate",
+    "stop-hook",
+    "receipts",
+    "claude-code"
+  ],
+  "skills": "./skills/",
+  "hooks": "./.claude-plugin/hooks.json",
+  "mcpServers": "./.mcp.json"
+}

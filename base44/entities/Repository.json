@@ -1,0 +1,160 @@
+{
+  "name": "Repository",
+  "type": "object",
+  "title": "Repository",
+  "description": "A registered repo under a workspace Git connection — the hub's canonical owner/name for routing missions across CLI, cloud, and connectors.",
+  "properties": {
+    "workspace_id": {
+      "type": "string"
+    },
+    "connection_id": {
+      "type": "string",
+      "description": "GitConnection that can access this repo."
+    },
+    "full_name": {
+      "type": "string",
+      "description": "Normalized owner/name (lowercase)."
+    },
+    "default_branch": {
+      "type": "string",
+      "default": "main"
+    },
+    "local_hint": {
+      "type": "string",
+      "description": "Optional directory basename or path hint from CLI link."
+    },
+    "owner_email": {
+      "type": "string"
+    },
+    "member_emails": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["active", "removed"],
+      "default": "active"
+    },
+    "is_private": {
+      "type": "boolean",
+      "description": "Observed from GitHub repo meta. Null/absent means unknown."
+    },
+    "language": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "Top language from GitHub languages API when observed."
+    },
+    "package_manager": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "Observed package manager (npm/pnpm/pip) or unknown."
+    },
+    "framework": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "Observed framework from package.json deps when present."
+    },
+    "has_tests": {
+      "type": "boolean",
+      "description": "Whether test scripts/runners were observed. Null means unknown."
+    },
+    "webhook_install_state": {
+      "type": "string",
+      "enum": ["installed", "reconsent_required", "not_configured", "failed", "unknown"],
+      "description": "What happened when we last tried to install the hook. Every value is reachable from an observation: `installed` means GitHub answered with a hook id; `reconsent_required` and `not_configured` mean nothing was attempted and why; `failed` means GitHub refused. Absent means `unknown` — the default for every repo registered before automatic install existed. Never infer `installed` from configuration."
+    },
+    "webhook_hook_id": {
+      "type": "string",
+      "description": "The id GitHub returned for the hook. The only handle that lets a later check ask whether it still exists."
+    },
+    "webhook_installed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When GitHub confirmed the hook. Also the start of the window in which silence is meaningful."
+    },
+    "webhook_delivery_url": {
+      "type": "string",
+      "description": "The address the hook was pointed at, recorded so a re-register re-points instead of duplicating."
+    },
+    "webhook_events": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Events GitHub says the hook subscribes to."
+    },
+    "webhook_install_error": {
+      "type": "string",
+      "description": "GitHub's refusal, or the reason nothing was attempted, in words a founder can act on."
+    },
+    "webhook_install_attempted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When we last tried. An attempt is not an install; this field exists so the two can never be read as one."
+    },
+    "webhook_present_on_github": {
+      "type": "string",
+      "enum": ["yes", "no"],
+      "description": "What GitHub answered when last asked whether the hook exists. Only meaningful with webhook_checked_at. Absent means nobody has asked — UNKNOWN, which is neither yes nor no."
+    },
+    "webhook_checked_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When webhook_present_on_github was measured. A presence claim with no timestamp is a configuration claim wearing a costume."
+    },
+    "webhook_check_source": {
+      "type": "string",
+      "enum": ["install", "probe"],
+      "description": "Whether the presence answer came from the install response or from a later read-back."
+    },
+    "webhook_last_event_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When a delivery last verified for this repo. The only evidence anywhere that events actually flow — a configured hook proves an intention, this proves the wire."
+    },
+    "webhook_last_event_type": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "webhook_event_count": {
+      "type": "integer",
+      "description": "Verified deliveries counted since counting began. Absent means never counted, which is null and not zero."
+    },
+    "understanding": {
+      "type": "object",
+      "description": "Observed stack facts with provenance. Never invent — unknown stays unknown.",
+      "properties": {
+        "observed_at": { "type": "string", "format": "date-time" },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": { "type": "string" },
+              "value": { "type": "string" },
+              "provenance": { "type": "string", "enum": ["observed", "unknown"] },
+              "source": { "type": "string" }
+            }
+          }
+        },
+        "code_context": {
+          "type": "object",
+          "description": "Standing CODE CONTEXT lines derived only from observed facts."
+        }
+      }
+    }
+  },
+  "required": ["workspace_id", "connection_id", "full_name", "owner_email"],
+  "rls": {
+    "create": false,
+    "read": {
+      "$or": [
+        { "data.owner_email": "{{user.email}}" },
+        { "data.member_emails": { "$in": ["{{user.email}}"] } },
+        { "user_condition": { "role": "admin" } }
+      ]
+    },
+    "update": false,
+    "delete": {
+      "data.owner_email": "{{user.email}}"
+    }
+  }
+}

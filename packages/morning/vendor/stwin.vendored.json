@@ -1,0 +1,12 @@
+{
+  "name": "stwin",
+  "version": "0.1.0",
+  "spec": "file:vendor/stwin-0.1.0.tgz",
+  "tarball": "stwin-0.1.0.tgz",
+  "tarball_bytes": 866070,
+  "tarball_sha256": "sha256:d32e66d2015326e2da40f165758f129fe50aef0b75360e45a2631e1a9b3c4809",
+  "source_digest": "sha256:8785985bd63cf6ea42bbea658197f543c974ae3bb68f8c234ffa0d35292eb837",
+  "source_file_count": 100,
+  "vendored_at": "2026-12-11T13:04:59.673Z",
+  "note": "Regenerate with `npm run vendor:stwin`. source_digest fingerprints the stwin source files that stwin's package.json files[] would ship; the staleness test recomputes it whenever that source tree is reachable."
+}

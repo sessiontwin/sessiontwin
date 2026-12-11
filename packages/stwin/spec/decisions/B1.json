@@ -1,0 +1,60 @@
+{
+  "id": "B1",
+  "family": "B",
+  "name": "Continue",
+  "reversibility": "reversible",
+  "observableInputs": [
+    "frontier movement since last checkpoint",
+    "resolved effects since last checkpoint",
+    "budget burn rate",
+    "repair count",
+    "time since last human input"
+  ],
+  "deterministicPolicy": "Continue while the frontier is shrinking, budget remains in all four dimensions, and the repair cap is not reached.",
+  "learnedPolicy": "Whether this owner would have let it keep going given the burn rate and the shape of what remains.",
+  "confidence": {
+    "gates": [
+      {
+        "below": 0.7,
+        "mayDecide": "nothing \u2014 queue for the human"
+      },
+      {
+        "range": [
+          0.7,
+          0.9
+        ],
+        "mayDecide": "PURE or REVERSIBLE only"
+      },
+      {
+        "atLeast": 0.9,
+        "mayDecide": "up to COMPENSABLE, with a revocation window and a morning receipt"
+      }
+    ],
+    "neverRegardlessOfConfidence": "IRREVERSIBLE always reaches a human",
+    "formula": "calibrated against the owner's historical stop-vs-continue at comparable burn"
+  },
+  "auditTrail": {
+    "eventType": "DecisionMade",
+    "fields": [
+      "decisionId",
+      "class:B1",
+      "outcome",
+      "confidence",
+      "deterministic_rules_fired[]",
+      "preferences_consulted[{id,support,evidence_seqs}]",
+      "bundle_digest",
+      "twin_version",
+      "counterfactual",
+      "frontier_delta",
+      "budget_consumed"
+    ]
+  },
+  "notes": "The default. It should be boring, and it should be the overwhelming majority of decisions.",
+  "neverRules": [
+    "never turn a deterministic DENY into an ALLOW",
+    "never authorize an IRREVERSIBLE effect at any confidence",
+    "never decide without an audit record",
+    "never modify its own preference bundle or policy",
+    "never let a model output be the decision \u2014 only a labelled input"
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "name": "MagicLink",
+  "type": "object",
+  "title": "MagicLink",
+  "description": "One-time sign-in tokens minted by the auth-link function. RLS is closed on every verb — only the service role may create, read, or mark used. The browser never sees these rows.",
+  "properties": {
+    "email": {
+      "type": "string",
+      "description": "Normalized recipient email."
+    },
+    "token_hash": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "SHA-256 hex of the raw token emailed to the user."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "used_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Set once when consume succeeds. Empty means still valid."
+    },
+    "next_path": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Relative path to open after sign-in (e.g. ./dashboard.html)."
+    },
+    "auth_password": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Password we set at register time so consume can mint a real app JWT. Service role only; never returned to clients."
+    }
+  },
+  "required": ["email", "token_hash", "expires_at"],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}
