@@ -265,10 +265,10 @@ session was not measured.
 On your own machine (Linux is measured; macOS is NOT_MEASURED), with your own
 Claude Code. Nothing here is published, and nothing reaches any server of ours.
 
-**1. Install the plugin** (from a clone until the repository is public):
+**1. Install the plugin**, from a shell:
 
-```text
-claude plugin install sessiontwin-verify --marketplace /path/to/your/clone
+```bash
+claude plugin install sessiontwin-verify --marketplace sessiontwin/sessiontwin
 ```
 
 **2. Make a throwaway project with a bug and a test that catches it**, in a

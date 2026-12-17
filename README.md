@@ -1,24 +1,50 @@
-# Session Twin — an office of AI employees that can't mark their own work done
+# Session Twin — sessiontwin-verify
 
-Session Twin is a web office where you hire AI employees, give them missions on
+**Your agent doesn't get to call itself done. Your committed check does.**
+
+![Claude tries to stop with the test red, the stop is refused, Claude fixes the code, the receipt says PASS](packages/stwin/docs/demo/stwin-demo.gif)
+
+**Quickstart: sessiontwin-verify, the done gate for Claude Code**
+
+1. Install the plugin:
+
+   ```bash
+   claude plugin install sessiontwin-verify --marketplace sessiontwin/sessiontwin
+   ```
+
+2. Commit your check in `.stwin/done-when` (for example `npm test`):
+
+   ```bash
+   mkdir -p .stwin
+   echo "npm test" > .stwin/done-when
+   git add .stwin/done-when && git commit -m "stwin: done-when"
+   ```
+
+3. Start a new Claude Code session in that repository.
+
+When Claude tries to stop and that check is red on a clean copy of the committed
+work, the stop is refused, Claude is told which tests fail and sent back to
+work, and every verdict leaves a hash-chained receipt in `.stwin/receipts/`.
+The gate runs the repository's committed check at the end of every turn, with
+no permission prompt: enable it only in repositories you trust. Details in the
+[plugin README](packages/stwin/plugin/README.md) and
+[`packages/stwin`](packages/stwin/README.md).
+
+An employee cannot mark its own work done, and the limits of that claim are published, not hidden: see [KNOWN-LIMITS.md](KNOWN-LIMITS.md). The five shell spellings that turn a composed check into one program are open (measured 2026-10-24). A deleted failing test plus an empty test file still grades PASS; that limit is open (measured 2026-10-26). The four hook gaps that let a governed employee act ungoverned are open and UNVERIFIED (2026-10-24). A qualifying unattended night has never run.
+
+Want the whole office of AI employees? It is self-hosted, further down:
+[The self-hosted office](#the-self-hosted-office).
+
+---
+
+## The self-hosted office
+
+Session Twin is also a web office where you hire AI employees, give them missions on
 your repositories, and answer what needs you from one queue, **Needs You**.
 Each employee is Claude Code on your own Claude subscription, started on your
 machine by a small worker called `morning`. A mission is done when the check it
 names passes in a separate process from the employee, and every governed effect
 is written to a tamper-evident, hash-chained ledger.
-
-```bash
-npm install && npm ci --prefix packages/morning && npm run selfhost   # the office, on this machine
-claude plugin install sessiontwin-verify --marketplace sessiontwin/sessiontwin   # just the done gate
-```
-
-An employee cannot mark its own work done, and the limits of that claim are published, not hidden: see [KNOWN-LIMITS.md](KNOWN-LIMITS.md). The five shell spellings that turn a composed check into one program are open (measured 2026-10-24). A deleted failing test plus an empty test file still grades PASS; that limit is open (measured 2026-10-26). The four hook gaps that let a governed employee act ungoverned are open and UNVERIFIED (2026-10-24). A qualifying unattended night has never run.
-
-The office runs locally (Node 22+, Docker, git, Claude Code signed in). Its
-verifier also ships on its own as **sessiontwin-verify**, a Claude Code plugin:
-Claude does not stop while your committed check is red.
-
----
 
 ## What you get
 
@@ -40,7 +66,7 @@ Claude does not stop while your committed check is red.
   database run locally. The only outside service a mission uses is the one
   Claude Code itself calls, under your login.
 
-## Quickstart: the office
+### Start the office
 
 You need Node 22+, Docker (running), git, Claude Code signed in
 (`claude auth status`), and about 4 GB of disk for the Docker images. From a
@@ -74,8 +100,6 @@ You commit one line, the check that means "done" (for example `npm test`), as
 `.stwin/done-when`. When Claude tries to stop and that check is red on a clean
 copy of the committed work, the stop is refused, Claude is told which tests
 fail, and every verdict leaves a hash-chained receipt in `.stwin/receipts/`.
-
-![Claude tries to stop with the test red, the stop is refused, Claude fixes the code, the receipt says PASS](packages/stwin/docs/demo/stwin-demo.gif)
 
 ```text
 stwin: blocked stop 1 of 3 — FAIL: adds two numbers      <- Claude tried to stop with the test red
@@ -155,7 +179,10 @@ npm ci --prefix mcp && npm test --prefix mcp                              # the 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the toolchain, the gates and the
 contributor licence agreement.
 
-## Limitations & roadmap
+## Known limits
+
+The full list, with reproductions, is in [KNOWN-LIMITS.md](KNOWN-LIMITS.md). In short:
+
 
 - **The verifier runs the employee's own tests.** It is built so that an
   employee cannot mark its own work done, and the known ways around it are

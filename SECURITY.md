@@ -5,7 +5,7 @@ holds every workspace's data, the web app, and the MCP server. When the plane
 is reachable from a network, its trust boundary is a tenancy guarantee for
 people who are not each other.
 
-What this product does not do yet is listed in the README under "Limitations & roadmap". A trust product that hides its attack surface is asking you for the
+What this product does not do yet is listed in the README under "Known limits". A trust product that hides its attack surface is asking you for the
 one thing it exists to remove: someone's word.
 
 ## Reporting
