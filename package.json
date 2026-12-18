@@ -76,19 +76,19 @@
     "check:chain-legacy": "npm run test:all && npm run test:supabase && npm run check:migrations && npm run check:local-plane && npm run e2e && npm run e2e:auth && npm run e2e:github-webhook && npm run e2e:super-agent && npm run e2e:brain && npm run e2e:customer-ops && npm run e2e:self-build && npm run e2e:os && npm run e2e:hub && npm run e2e:machine-advance && npm run e2e:supabase-plane && npm run e2e:supabase-plane-os && npm run test:mcp && npm run verify"
   },
   "dependencies": {
-    "@rive-app/canvas": "^2.26.3",
-    "@supabase/supabase-js": "^2.49.1",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
+    "@rive-app/canvas": "^2.60.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.2"
   },
   "bin": {
     "stwin-keygen": "./bin/keygen.js"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^6.0.5",
-    "playwright": "1.55.1",
-    "sharp": "^0.35.5",
-    "vite": "^8.2.4"
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright": "1.66.0",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.3"
   }
 }
