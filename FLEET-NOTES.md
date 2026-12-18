@@ -21,6 +21,11 @@ of failing with HARNESS, skipping, or passing vacuously.
   - stwin `could-not-run-the-check-is-not-the-check-failing` unreadable grep_count file (NOT_MEASURED as root)
   - morning `unlink-clears-every-credential-it-stored` unremovable credential (skip as root)
 
+## Final runs (as root, this container)
+- packages/stwin `npm test`: 5009 tests, 4975 pass, 0 fail, 33 skipped (main: 2 fail, 37 skipped)
+- root `npm test` (morning deps installed, deno 2 from a scratch-local npm install on PATH):
+  6578 tests, 6560 pass, 0 fail, 18 skipped, 0 NOT_MEASURED
+- packages/morning `npm test`: 3122 tests, 3099 pass, 0 fail, 23 skipped
+
 ## Next
-- Full `npm test` in packages/stwin (running), then root `npm test` with a
-  scratch-local deno on PATH; record counts and every `not ok` in the report.
+- Lane complete. Integrator: no src/ changed, so no re-vendor is needed for this lane.
