@@ -1,0 +1,19 @@
+# Dependabot version updates. Security updates are separate: turn them on in
+# Settings → Code security → Dependabot security updates.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/", "/mcp", "/packages/morning"]
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
