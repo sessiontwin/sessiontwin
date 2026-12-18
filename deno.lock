@@ -11,10 +11,10 @@
         "npm:@vitejs/plugin-react@^6.0.5",
         "npm:playwright@1.55.1",
         "npm:react-dom@^19.2.8",
-        "npm:react-router-dom@^7.18.2",
+        "npm:react-router-dom@^7.18.8",
         "npm:react@^19.2.8",
         "npm:sharp@~0.35.5",
-        "npm:vite@^8.2.4"
+        "npm:vite@^8.4.4"
       ]
     }
   }
