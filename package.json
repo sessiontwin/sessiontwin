@@ -89,6 +89,6 @@
     "@vitejs/plugin-react": "^6.0.5",
     "playwright": "1.55.1",
     "sharp": "^0.35.5",
-    "vite": "^8.2.4"
+    "vite": "^8.4.4"
   }
 }
