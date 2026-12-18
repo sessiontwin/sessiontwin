@@ -746,13 +746,14 @@ The record:
 
 ## The done gate in other engines (NOT_MEASURED, 2026-12-18)
 
-The done gate now ships for Codex CLI, Gemini CLI and GitHub Copilot CLI as
-well as Claude Code. One gate serves all four: stwin `plugin/lib/engines.mjs`
+The done gate now ships for Codex CLI, Gemini CLI, GitHub Copilot CLI and
+Cursor as well as Claude Code. One gate serves all five: stwin `plugin/lib/engines.mjs`
 translates each engine's hook into Claude Code's, and its tests drive the exact
 command each engine's hooks file declares. What that does not establish:
 
-- **No live session in any of the three.** Each CLI installed the package in a
-  throwaway home (codex-cli 0.179.0, gemini 0.74.1, Copilot CLI 1.0.128). That
+- **No live session in any of the four.** Three CLIs installed the package in a
+  throwaway home (codex-cli 0.179.0, gemini 0.74.1, Copilot CLI 1.0.128); the
+  Cursor CLI was downloaded but not run, so no Cursor install is measured. That
   each one fires the hook at the end of a turn, and acts on the gate's answer,
   in a signed-in session is NOT_MEASURED.
 - **The subagent check is Claude Code's only.** A SubagentStop is graded only
@@ -776,10 +777,22 @@ command each engine's hooks file declares. What that does not establish:
   plugin's MCP config (measured: `codex mcp list` showed the path unexpanded),
   so the Codex package starts no MCP server; set the bar in `.stwin/done-when`
   yourself.
-- **Cursor is not shipped.** Its hook contract could not be read for this
-  release; stwin `plugin/lib/engines.mjs` maps a block to Cursor's
-  `followup_message`, UNVERIFIED and wired to no manifest. Cursor's own forum
-  reports that `followup_message` does not always reach the model.
+- **Cursor: what the docs leave open.** The contract was read on 2026-12-18
+  (`cursor.com/docs/agent/hooks`, which now redirects to `docs.grok.com`). A
+  block is a `followup_message`, sent as the next user message; Cursor's own
+  forum reports that it does not always reach the model. Cursor caps
+  follow-ups at `loop_limit` (pinned to 5 in stwin
+  `plugin/engines/cursor/hooks.json`); whether the hook runs again at the cap
+  is UNVERIFIED, so stwin `plugin/lib/engines.mjs` holds the gate's cap at 4
+  and a missing `loop_count` never resets the count. Cursor documents no field
+  that shows a stop hook's message, so a PASS or a NOT done is on the ledger
+  only. `sessionStart` fires for a new conversation only and is
+  fire-and-forget: whether the base is recorded before the agent's first edit
+  is UNVERIFIED (an edit made first reads as no change, reported NO_CHANGE,
+  not PASS). Hosted cloud agents run no `sessionStart`, so every stop there is
+  INCONCLUSIVE and blocks until the cap. A stop the person aborts is not gated
+  and writes no receipt. Subagent stops are not hooked in Cursor; the main
+  stop grades the whole working tree.
 - **Codex trusts plugin hooks only after `/hooks`.** Until the person trusts
   them, an installed plugin's hooks do not run, and the gate is off without a
   word from it.

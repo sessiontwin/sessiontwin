@@ -252,6 +252,10 @@ measured are in [`plugin/README.md`](plugin/README.md#install).
   runtime before they run.
 - **Cursor:** `hooks install` also writes `.cursor/hooks.json`. Governed Cursor
   runs are not claimed for this release: no observation of one ships with it.
+  The done gate, which is not tool-call governance, now runs there through
+  Cursor's `stop` hook (`plugin/.cursor-plugin`): a failing bar sends the agent
+  back to work with a follow-up message. No Cursor install or live run is
+  recorded.
 - **Codex CLI and Gemini CLI:** ungoverned by construction for tool calls.
   `stwin hooks install` does not route their tool calls, so stwin cannot stop an
   action they take, and they are not offered as governed workers. Both now end a

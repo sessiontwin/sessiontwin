@@ -119,8 +119,8 @@ must be a git repository with at least one commit.
 The same gate, the same bar and the same receipts, installed in each engine's
 own way. Each runs `hooks/gate-hook.mjs --engine <name>`, which translates that
 engine's hook into the gate's (`lib/engines.mjs`). Measured 2026-12-18 in a
-throwaway home: each CLI installed the package (PASS). Hooks firing in a live,
-signed-in session: NOT_MEASURED for all three.
+throwaway home: Codex, Gemini and Copilot each installed the package (PASS).
+Hooks firing in a live, signed-in session: NOT_MEASURED for all four.
 
 - **Codex CLI** (codex-cli 0.179.0) reads this repository's marketplace and the
   plugin's `.codex-plugin/plugin.json`:
@@ -139,8 +139,13 @@ signed-in session: NOT_MEASURED for all three.
   `copilot plugin marketplace add sessiontwin/sessiontwin`, then
   `copilot plugin install sessiontwin-verify@sessiontwin`. Copilot does not show
   a Stop hook's message, so a PASS is visible only in `.stwin/receipts`.
-- **Cursor:** not shipped. Cursor's hook contract could not be read for this
-  release, so nothing here claims it.
+- **Cursor** reads `.cursor-plugin/plugin.json`. Until it is in Cursor's
+  marketplace, copy this `plugin/` folder (not a symlink) to
+  `~/.cursor/plugins/local/sessiontwin-verify` and reload the window. A failing
+  bar answers Cursor's `stop` hook with a `followup_message`, which Cursor sends
+  as your next message; the gate gives up within Cursor's follow-up limit (5,
+  set in `engines/cursor/hooks.json`) and writes NOT done. A stop you abort
+  yourself is not sent back. Cursor CLI install: NOT_MEASURED (not run here).
 
 Start a new session in your project after installing, in every engine.
 
