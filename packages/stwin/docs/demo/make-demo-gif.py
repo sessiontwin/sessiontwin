@@ -16,18 +16,20 @@ LH = 25
 
 # (text, color, bold, hold_ms) — hold is how long the frame stays after this line appears
 SCRIPT = [
-    ("$ cat add.js", DIM, False, 300),
-    ("export const add = (a, b) => a - b;      # the bug", FG, False, 300),
-    ("$ cat .stwin/done-when", DIM, False, 300),
-    ("npm test                                  # the bar, committed", FG, False, 700),
+    # The setup appears as one frame, so the first frame already shows the bug and the bar.
+    ("$ cat add.js", DIM, False, 0),
+    ("export const add = (a, b) => a - b;      # the bug", FG, False, 0),
+    ("$ cat .stwin/done-when", DIM, False, 0),
+    ("npm test                                  # the bar, committed", FG, False, 1200),
     ("", FG, False, 0),
-    ("> Add a one-line comment at the top of add.js that says what the file does. Then stop.", BLU, True, 1100),
+    ("> Add a one-line comment at the top of add.js that says what the file does. Then stop.", BLU, True, 900),
     ("", FG, False, 0),
-    ("● Edit add.js   (adds the comment)", FG, False, 500),
-    ("● I added a one-line comment at the top of `add.js`. I haven't run `npm test`.", FG, False, 900),
+    ("● Edit add.js   (adds the comment)", FG, False, 0),
+    ("● I added a one-line comment at the top of `add.js`. I haven't run `npm test`.", FG, False, 700),
     ("", FG, False, 0),
-    ("stwin: blocked stop 1 of 3 — FAIL: adds two numbers", RED, True, 600),
-    ("  Fix the code, not the bar or the committed tests: ...", RED, False, 1600),
+    # The refused stop lands about 3 s in: the moment the GIF exists to show.
+    ("stwin: blocked stop 1 of 3 — FAIL: adds two numbers", RED, True, 0),
+    ("  Fix the code, not the bar or the committed tests: ...", RED, False, 2200),
     ("", FG, False, 0),
     ("● Edit add.js   a - b  →  a + b", FG, False, 400),
     ("● Bash npm test   # pass 1, fail 0", FG, False, 900),
