@@ -119,7 +119,19 @@ const SCRIPT_RUNNERS = new Set(["node", "python3", "python", "bash", "sh"]);
 
 /** Runners whose machine report this verifier reads. The others pass the argv
  *  allowlist and still grade INCONCLUSIVE: nothing here reads their report. */
-export const READ_RUNNERS = new Set(["node", "pytest", "jest", "vitest", "unittest"]);
+export const READ_RUNNERS = new Set(["node", "pytest", "jest", "vitest", "unittest", "go"]);
+
+/**
+ * GO1: can a check this plan describes ever grade PASS? Every part must be a
+ * runner whose report this verifier reads, or a form it answers or restores
+ * itself. `null`, or why not. A part that passes the allowlist and is read by
+ * nothing (`cargo test` today) is INCONCLUSIVE at every run.
+ */
+export function unreadPart(plan) {
+  if (!plan?.ok) return plan?.why ?? "the check is not on the allowlist";
+  const p = plan.parts.find((x) => !READ_RUNNERS.has(x.kind) && x.kind !== "script" && x.kind !== "file" && x.kind !== "grader" && x.kind !== "npm");
+  return p ? `this verifier reads no machine report from \`${p.kind}\` yet, so it could never grade PASS` : null;
+}
 
 /**
  * One part of a check: `{ kind, paths }` or `{ why }`.
@@ -226,13 +238,16 @@ function classifyPart(words, { inScript }) {
     return operands(r, () => false, "vitest");
   }
   if (w0 === "go") {
+    // GO1: go is read from `go test -json`, which the verifier's own runner
+    // starts (`isolatedRun`): an npm script would spawn it as written.
+    if (inScript) return { why: `${said}: go is read only when the check names it directly, where this verifier runs it through its own runner — not from an npm script` };
     if (r[0] !== "test") return { why: `${said}: of go, only \`go test ./...\` is allowed` };
     const args = r.slice(1);
     const pk = args.filter((a) => !a.startsWith("-"));
     if (pk.length !== 1 || pk[0] !== "./...") return { why: `${said}: of go, only \`go test ./...\` is allowed` };
     const bad = args.find((a) => a.startsWith("-") && !GO_OPTS.has(a));
     if (bad) return { why: `${said}: the option \`${bad}\` is not on go test's allowlist` };
-    return { kind: "go", paths: [] };
+    return { kind: "go", paths: [], opts: args.filter((a) => a === "-count=1") };
   }
   if (w0 === "cargo") {
     if (r[0] !== "test" || r.slice(1).some((a) => !CARGO_OPTS.has(a))) return { why: `${said}: of cargo, only \`cargo test\` is allowed` };
@@ -744,7 +759,10 @@ export function lockToBase(read, checkout, baseRev, headRev = "HEAD", preds = []
     // it (a submodule's directory included).
     const exam = [...base.filter((e) => lockable(e.path)).map((e) => e.path), ...[...scripts].filter(([, ok]) => ok).map(([p]) => p)];
     const addedAll = head.filter((e) => (e.type === "blob" || e.type === "commit") && !baseSet.has(e.path) && !isConfig(e.path) && !e.path.split("/").some((x) => NEVER.has(x))).map((e) => e.path);   // a config the base lacked was removed above
-    return { ok: true, restored, removed, replaced, baseScripts, specFiles, scripts, added, exam, addedAll };
+    // GO1: the base's module roots, so a go.mod the mission adds cannot carve a
+    // base package out of `./...`.
+    const goModDirs = base.filter((e) => e.path.split("/").pop() === "go.mod").map((e) => goDirOf(e.path));
+    return { ok: true, restored, removed, replaced, baseScripts, specFiles, scripts, added, exam, addedAll, goModDirs };
   } catch (err) {
     return { ok: false, why: `the base commit's exam could not be restored: ${err?.message || err}` };
   } finally { view?.cleanup(); }
@@ -878,12 +896,13 @@ sys.exit(5 if not _result.testsRun else 0 if _result.wasSuccessful() else 1)
  * script: each such part becomes `python3 -I "<runner>" <path>`. `{ run }`
  * (null: nothing to rewrite) or `{ why }`.
  */
-export function isolatedRun(text, runner, { reports = null, npmRunner = null, unitRunner = runner ? join(dirname(runner), "unitrun.py") : null } = {}) {
+export function isolatedRun(text, runner, { reports = null, npmRunner = null, unitRunner = runner ? join(dirname(runner), "unitrun.py") : null, goRunner = runner ? join(dirname(runner), "gorun.mjs") : null } = {}) {
   const split = splitParts(text);
   if (split.why) return { run: null };
   let changed = false;
   let py = false;
   let n = 0;
+  let g = 0;
   // R1 (round 6): jest and vitest write their machine report to a file in the
   // verifier's own directory, named by flags this verifier appends — after the
   // allowlisted words, or after `npm test --` when `scripts.test` is the runner.
@@ -897,13 +916,18 @@ export function isolatedRun(text, runner, { reports = null, npmRunner = null, un
     // U1: unittest is never spawned as written — `-m` would put the checkout first.
     if (c.kind === "unittest") { changed = true; py = true; return [c.runner, "-I", `"${unitRunner}"`, c.start, c.top].join(" "); }
     if (reports && (c.kind === "jest" || c.kind === "vitest")) { changed = true; return [...words, ...flags(c.kind)].join(" "); }
+    // GO1: `go test ./...` is never spawned as written. The verifier's own
+    // runner starts `go test -json ./...` with GOENV, GOFLAGS and GOTOOLCHAIN
+    // pinned, and writes the event stream to the verifier's report directory.
+    if (reports && c.kind === "go") { changed = true; return ["node", `"${goRunner}"`, `${reports}/go-${g++}.jsonl`, ...c.opts].join(" "); }
     if (reports && c.kind === "npm" && (npmRunner === "jest" || npmRunner === "vitest")) { changed = true; return [...words, "--", ...flags(npmRunner)].join(" "); }
     return words.join(" ");
   });
   if (!changed) return { run: null };
   if (py && (!runner || /["\\$`\n]/.test(runner))) return { why: `the verifier's python runner \`${runner}\` holds a character a command cannot carry` };
   if (py && (!unitRunner || /["\\$`\n]/.test(unitRunner))) return { why: `the verifier's unittest runner \`${unitRunner}\` holds a character a command cannot carry` };
-  if (n && !/^\/[A-Za-z0-9._/-]+$/.test(reports)) return { why: `the verifier's report directory \`${reports}\` holds a character a command cannot carry` };
+  if ((n || g) && !/^\/[A-Za-z0-9._/-]+$/.test(reports)) return { why: `the verifier's report directory \`${reports}\` holds a character a command cannot carry` };
+  if (g && (!goRunner || /["\\$`\n]/.test(goRunner))) return { why: `the verifier's go runner \`${goRunner}\` holds a character a command cannot carry` };
   return { run: out.join(" && ") };
 }
 
@@ -1072,6 +1096,164 @@ export function declaredSkips(path, text) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// GO1: go test, read from its own `-json` event stream
+// ---------------------------------------------------------------------------
+//
+// A Go test is a top-level `func TestXxx(t *testing.T)` (or `FuzzXxx(f *testing.F)`,
+// whose seed corpus `go test` runs) in a `_test.go` file. Its name is unique in
+// its package and `go test -json` reports it by that exact name, so Go
+// obligations are NAMED, not counted: every base test must be reported passing
+// in its package. A base file the go tool itself leaves out — by its `//go:build`
+// line or its `_GOOS`/`_GOARCH` name, evaluated here against `go env` as the
+// verifier's runner read it — owes nothing, and the verdict names it.
+
+/** `func TestX(t *testing.T)` / `func FuzzX(f *testing.F)`: any import alias,
+ *  any parameter name (or none). `Test` alone counts; `Testable` does not. */
+const GO_DECL = /^func[ \t]+((?:Test|Fuzz)(?![a-z])\w*)[ \t]*\([ \t]*(?:\w+[ \t]+)?\*[ \t]*\w+\.([TF])[ \t]*\)/gm;
+/** A test whose body begins by skipping itself, unconditionally. */
+const GO_SKIP_DECL = /^func[ \t]+(Test(?![a-z])\w*)[ \t]*\([ \t]*(\w+)[ \t]+\*[ \t]*\w+\.T[ \t]*\)[ \t]*\{\s*\2\.Skip(?:Now|f)?\(/gm;
+
+/** Go source with comments blanked, string literals kept (a `func Test…` inside
+ *  a raw string would over-count: the safe direction). */
+function stripGoComments(src) {
+  return src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/\/\/[^\n]*/g, "");
+}
+
+function goDeclared(text) {
+  const out = [];
+  for (const m of stripGoComments(text).matchAll(GO_DECL)) if ((m[1].startsWith("Test") ? "T" : "F") === m[2]) out.push(m[1]);
+  return out;
+}
+
+const GOOS = new Set("aix android darwin dragonfly freebsd hurd illumos ios js linux nacl netbsd openbsd plan9 solaris wasip1 windows zos".split(" "));
+const GOARCH = new Set("386 amd64 amd64p32 arm armbe arm64 arm64be loong64 mips mipsle mips64 mips64le mips64p32 mips64p32le ppc ppc64 ppc64le riscv riscv64 s390 s390x sparc sparc64 wasm".split(" "));
+const UNIX = new Set("aix android darwin dragonfly freebsd hurd illumos ios linux netbsd openbsd solaris".split(" "));
+
+/** The build tags the go tool sets with no `-tags` (GOFLAGS is pinned empty),
+ *  from `go env` as the verifier's runner read it. null: not decided here. */
+export function goTags(env) {
+  if (!env || typeof env.GOOS !== "string" || typeof env.GOARCH !== "string") return null;
+  const m = /^go1\.(\d+)(?:[.a-z]|$)/.exec(String(env.GOVERSION || ""));
+  if (!m) return null;
+  const tags = new Set([env.GOOS, env.GOARCH, "gc"]);
+  if (UNIX.has(env.GOOS)) tags.add("unix");
+  if (env.GOOS === "android") tags.add("linux");
+  if (env.GOOS === "illumos") tags.add("solaris");
+  if (env.GOOS === "ios") tags.add("darwin");
+  if (String(env.CGO_ENABLED) === "1") tags.add("cgo");
+  for (let i = 1; i <= Number(m[1]); i++) tags.add(`go1.${i}`);
+  return tags;
+}
+
+/** The `//go:build` expression of a Go file (before its package clause), or null. */
+function goBuildLine(text) {
+  for (const raw of String(text).split("\n")) {
+    const line = raw.trim();
+    if (line.startsWith("package ") || line === "package") return null;
+    const m = /^\/\/go:build[ \t]+(.+)$/.exec(line);
+    if (m) return m[1].trim();
+  }
+  return null;
+}
+
+/** A `//go:build` expression under `tags`: true, false, or null (not parsed). */
+export function goBuildHolds(expr, tags) {
+  const toks = String(expr).match(/\|\||&&|!|\(|\)|[A-Za-z0-9_.]+|\S/g) || [];
+  let i = 0;
+  const bad = () => { throw new Error("unparsed"); };
+  const or = () => { let v = and(); while (toks[i] === "||") { i++; const r = and(); v = v || r; } return v; };
+  const and = () => { let v = not(); while (toks[i] === "&&") { i++; const r = not(); v = v && r; } return v; };
+  const not = () => {
+    const t = toks[i++];
+    if (t === "!") return !not();
+    if (t === "(") { const v = or(); if (toks[i++] !== ")") bad(); return v; }
+    if (t && /^[A-Za-z0-9_.]+$/.test(t)) return tags.has(t);
+    return bad();
+  };
+  try { const v = or(); return i === toks.length ? v : null; } catch { return null; }
+}
+
+/** Does the go tool's own file-name rule (`*_GOOS`, `*_GOARCH`, `*_GOOS_GOARCH`,
+ *  then `_test`) keep this file under `tags`? */
+function goNameHolds(path, tags) {
+  let name = path.split("/").pop().split(".")[0];
+  const i = name.indexOf("_");
+  if (i < 0) return true;
+  const l = name.slice(i).split("_");
+  if (l.length && l[l.length - 1] === "test") l.pop();
+  const n = l.length;
+  if (n >= 2 && GOOS.has(l[n - 2]) && GOARCH.has(l[n - 1])) return tags.has(l[n - 2]) && tags.has(l[n - 1]);
+  if (n >= 1 && (GOOS.has(l[n - 1]) || GOARCH.has(l[n - 1]))) return tags.has(l[n - 1]);
+  return true;
+}
+
+/**
+ * Does `go test ./...`, run at the checkout root, compile this base test file?
+ * true, false (left out by its own build constraint or name), or null when
+ * this verifier cannot decide — read as "owes its tests".
+ */
+export function goFileBuilt(path, text, env) {
+  const tags = goTags(env);
+  if (!tags) return null;
+  if (!goNameHolds(path, tags)) return false;
+  const expr = goBuildLine(text);
+  if (expr === null) return true;
+  return goBuildHolds(expr, tags);
+}
+
+/** A base `_test.go` file `go test ./...` at the root reaches: not in a
+ *  directory the go tool skips (`testdata`, `vendor`, `_x`, `.x`), not in a
+ *  nested module the BASE declares, and only under a root module. */
+function goReaches(file, goModDirs) {
+  if (!/_test\.go$/.test(file)) return false;
+  const segs = file.split("/");
+  if (segs.some((x) => x.startsWith("_") || x.startsWith("."))) return false;
+  if (segs.slice(0, -1).some((x) => x === "testdata" || x === "vendor")) return false;
+  const mods = new Set(goModDirs || []);
+  if (!mods.has("")) return false;
+  for (let n = 1; n < segs.length; n++) if (mods.has(segs.slice(0, n).join("/"))) return false;
+  return true;
+}
+
+const goDirOf = (file) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "");
+
+/** The module path `go.mod` at the checkout root declares, read as go would; null if none. */
+function goModulePath(checkout) {
+  if (!checkout) return null;
+  try {
+    const p = join(checkout, "go.mod");
+    if (!lstatSync(p).isFile()) return null;
+    const m = /^[ \t]*module[ \t]+("?)([^"\s]+)\1[ \t]*(?:\/\/[^\n]*)?$/m.exec(readFileSync(p, "utf8"));
+    return m ? m[2] : null;
+  } catch { return null; }
+}
+
+/** The verifier's go runner: `node gorun.mjs <out.jsonl> [-count=1]`. */
+const GORUN = `import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+const [out, ...opts] = process.argv.slice(2);
+// Pinned: no go env file the account can write (\`go env -w GOFLAGS=…\`), no
+// flags from the environment, no toolchain other than the one installed.
+const env = { ...process.env, GOENV: "off", GOFLAGS: "", GOTOOLCHAIN: "local" };
+const ge = spawnSync("go", ["env", "-json", "GOVERSION", "GOOS", "GOARCH", "CGO_ENABLED"], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+if (ge.error) { process.stderr.write("stwin: go could not be started: " + ge.error.message + "\\n"); process.exit(127); }
+if (ge.status === 0) writeFileSync(out + ".env.json", ge.stdout);
+const r = spawnSync("go", ["test", "-json", ...opts, "./..."], { env, stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1024 * 1024 * 1024 });
+if (r.error && r.error.code === "ENOENT") { process.stderr.write("stwin: go could not be started: " + r.error.message + "\\n"); process.exit(127); }
+const raw = r.stdout || Buffer.alloc(0);
+writeFileSync(out, raw);
+// What a person reads: the test output go would have printed without -json.
+let text = "";
+for (const line of raw.toString("utf8").split("\\n")) {
+  if (!line) continue;
+  try { const e = JSON.parse(line); if (typeof e.Output === "string") text += e.Output; } catch { text += line + "\\n"; }
+}
+process.stdout.write(text);
+if (r.signal) process.kill(process.pid, r.signal);
+process.exit(typeof r.status === "number" ? r.status : 1);
+`;
+
 /**
  * V7-N2 (closed 2026-12-18): a skip is the base's own decision only where the
  * declaration runs whatever the product's state is. `if (flags.legacy)
@@ -1166,9 +1348,18 @@ function inScope(path, paths) {
 }
 
 /** The base spec files a part of a check executes: `[{ file, count, names }]`. */
-export function obligationsFor(part, specFiles) {
+export function obligationsFor(part, specFiles, lock = null) {
   const out = [];
   for (const [file, text] of specFiles) {
+    if (part.kind === "go") {
+      // GO1: named, per file, scoped to the package directory go reports.
+      if (!goReaches(file, lock?.goModDirs)) continue;
+      const names = goDeclared(text);
+      if (!names.length) continue;
+      const skips = [...stripGoComments(text).matchAll(GO_SKIP_DECL)].map((m) => m[1]);
+      out.push({ file, count: names.length, names, skips, dir: goDirOf(file), text });
+      continue;
+    }
     if (!inScope(file, part.paths)) continue;
     if (part.kind === "node") {
       if (!part.paths.length && !NODE_DISCOVERS.test(file)) continue;
@@ -1236,6 +1427,7 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
   writeFileSync(pyRunner, PYRUN);
   const unitOut = join(dir, "unittest.jsonl");
   writeFileSync(join(dir, "unitrun.py"), unitRun(unitOut));   // U1; `isolatedRun` names it beside pyrun.py
+  writeFileSync(join(dir, "gorun.mjs"), GORUN);                // GO1; likewise
   // npm reads a user and a global .npmrc (node-options, script-shell, …) from
   // HOME and its prefix, which a participant on the same account can write.
   // Two empty files of the verifier's own stand in for both.
@@ -1257,6 +1449,11 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
     PYTHONDONTWRITEBYTECODE: "1",
     NPM_CONFIG_USERCONFIG: join(dir, "user.npmrc"),
     NPM_CONFIG_GLOBALCONFIG: join(dir, "global.npmrc"),
+    // GO1: the go tool reads GOFLAGS from `go env -w`'s file, which the
+    // account can write; the runner pins these too.
+    GOENV: "off",
+    GOFLAGS: "",
+    GOTOOLCHAIN: "local",
   };
   return {
     env,
@@ -1265,7 +1462,8 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
     dir,
     read() {
       const events = [];
-      const ran = { node: false, pytest: false, jest: false, vitest: false, unittest: false };
+      const ran = { node: false, pytest: false, jest: false, vitest: false, unittest: false, go: false };
+      let goEnv = null;
       // R1: jest's and vitest's JSON (one shape: `testResults[].name` is the
       // file, `assertionResults[]` its tests). A file that failed to load has
       // no assertions and a failed status: that is a failure, not an absence.
@@ -1327,7 +1525,45 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
           } catch { /* a torn line is no pass */ }
         }
       } catch { /* no unittest report */ }
-      return { events, ran };
+      // GO1: `go test -json`, written by the verifier's go runner. A top-level
+      // test is one event; a package that failed with no test failing (it did
+      // not build, or its TestMain exited non-zero) is a failure of its own.
+      let goFiles = [];
+      try { goFiles = readdirSync(dir).filter((f) => /^go-\d+\.jsonl$/.test(f)).sort(); } catch { goFiles = []; }
+      if (goFiles.length) {
+        const mod = goModulePath(checkout);
+        const dirOfPkg = (pkg) => {
+          const p = String(pkg || "").replace(/ \[.*\]$/, "");
+          if (!mod || !p) return null;
+          if (p === mod) return "";
+          return p.startsWith(mod + "/") ? p.slice(mod.length + 1) : null;
+        };
+        for (const f of goFiles) {
+          let text;
+          try { text = readFileSync(join(dir, f), "utf8"); } catch { continue; }
+          ran.go = true;
+          try { const e = JSON.parse(readFileSync(join(dir, `${f}.env.json`), "utf8")); if (e && typeof e === "object") goEnv = e; } catch { /* undecided: every base file owes its tests */ }
+          const pkgFail = new Set();
+          const testFail = new Set();
+          for (const line of text.split("\n")) {
+            if (!line.trim()) continue;
+            let e;
+            try { e = JSON.parse(line); } catch { continue; }   // a torn line is no pass
+            const pkg = typeof e?.Package === "string" ? e.Package : typeof e?.ImportPath === "string" ? e.ImportPath : null;
+            const d = dirOfPkg(pkg);
+            if (e?.Action === "build-fail") { pkgFail.add(d); continue; }
+            if (typeof e?.Test === "string" && e.Test) {
+              if (e.Test.includes("/")) continue;   // a subtest: its parent carries the result
+              const st = e.Action === "pass" ? "pass" : e.Action === "fail" ? "fail" : e.Action === "skip" ? "skip" : null;
+              if (!st) continue;
+              if (st === "fail") testFail.add(d);
+              events.push({ kind: "go", dir: d, file: null, name: e.Test, status: st, synthetic: false });
+            } else if (e?.Action === "fail") pkgFail.add(d);
+          }
+          for (const d of pkgFail) if (!testFail.has(d)) events.push({ kind: "go", dir: d, file: null, name: "(the package itself)", status: "fail", synthetic: false });
+        }
+      }
+      return { events, ran, goEnv };
     },
     cleanup() { try { rmSync(dir, { recursive: true, force: true }); } catch { /* left */ } },
   };
@@ -1359,14 +1595,15 @@ export function obligationsMet(parts, lock, report, checkout) {
   if (!runners.length) return { ok: true, count: 0, skipped: [] };
   const want = new Map();   // kind\0file -> { kind, file, count, names }
   for (const part of runners) {
-    if (!READ_RUNNERS.has(part.kind)) {
+    // GO1: one definition of "read", shared with the gate's bar detection.
+    if (unreadPart({ ok: true, parts: [part] })) {
       return { ok: false, why: `this verifier reads no machine report from \`${part.kind}\` yet, so the base obligations it runs could not be confirmed executed` };
     }
     if (!report.ran[part.kind]) {
       return { ok: false, why: `\`${part.kind}\` left no machine report for this verifier to read, so no obligation can be confirmed executed` };
     }
     // Two parts may run the same file: the larger demand stands.
-    for (const o of obligationsFor(part, lock.specFiles)) {
+    for (const o of obligationsFor(part, lock.specFiles, lock)) {
       const k = `${part.kind}\0${o.file}`;
       if (!want.has(k) || want.get(k).count < o.count) want.set(k, { kind: part.kind, ...o });
     }
@@ -1379,7 +1616,32 @@ export function obligationsMet(parts, lock, report, checkout) {
   const skipped = [];
   const undeclared = [];
   let passed = 0;
+  const goFailed = new Set();
   for (const w of want.values()) {
+    if (w.kind === "go") {
+      // GO1: a base file the go tool leaves out on this machine owes nothing.
+      const built = goFileBuilt(w.file, w.text, report.goEnv);
+      if (built === false) { skipped.push(`${w.file} (left out by its own build constraint on ${report.goEnv.GOOS}/${report.goEnv.GOARCH})`); continue; }
+      const pkg = report.events.filter((e) => e.kind === "go" && e.dir === w.dir);
+      const bad = pkg.filter((e) => e.status === "fail");
+      if (bad.length) {
+        for (const e of bad) { const n = `${w.dir || "."} :: ${e.name}`; if (!goFailed.has(n)) { goFailed.add(n); failing.push(n); } }
+        continue;
+      }
+      const left = new Map();
+      for (const n of w.skips) left.set(n, (left.get(n) || 0) + 1);
+      for (const n of w.names) {
+        const evs = pkg.filter((e) => e.name === n);
+        if (evs.length && evs.every((e) => e.status === "pass")) { passed++; continue; }
+        if (evs.length && evs.every((e) => e.status === "pass" || e.status === "skip")) {
+          if (left.get(n) > 0) { left.set(n, left.get(n) - 1); skipped.push(`${w.file} :: ${n}`); }
+          else undeclared.push(`${w.file} :: ${n}`);
+          continue;
+        }
+        missing.push(`${w.file} :: ${n}`);
+      }
+      continue;
+    }
     const mine = report.events.filter((e) => e.kind === w.kind && !e.synthetic && sameFile(e.file, w.file, checkout));
     const bad = mine.filter((e) => e.status === "fail");
     if (bad.length) { failing.push(...bad.map((e) => `${w.file} :: ${e.name}`)); continue; }

@@ -31,9 +31,9 @@ Every verdict is written to `.stwin/receipts/receipts.jsonl`. The MCP tools
 counts only once the user commits it, from the next session), run the same
 check, and read receipts. A PASS from `stwin_check_now` does not let you stop:
 the hook checks again by itself. A bar is one command the verifier accepts
-(`npm test`, `node --test`, `pytest`, `go test ./...`, `cargo test`, and the
-other forms the plugin's README lists); anything else is INCONCLUSIVE at every
-stop. If a stop is refused because this session's start is unknown, nothing in
+(`npm test`, `node --test`, `pytest`, `go test ./...`, and the other forms
+the plugin's README lists); anything else, `cargo test` included, is
+INCONCLUSIVE at every stop. If a stop is refused because this session's start is unknown, nothing in
 the code fixes it: tell the user to start a new Claude Code session, and never
 delete the plugin's data directory or `.stwin/receipts`.
 

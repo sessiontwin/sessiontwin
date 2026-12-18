@@ -31,7 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { verify, gitHardening, budgetOrDefault } from "../vendor/stwin/src/verify.js";
-import { allowlisted } from "../vendor/stwin/src/exam.js";
+import { allowlisted, unreadPart } from "../vendor/stwin/src/exam.js";
 
 export const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const BAR_PATH = ".stwin/done-when";
@@ -148,6 +148,10 @@ export function readBar(top, rev) {
   // Detect only what it accepts; otherwise say so and how to set one.
   const ok = allowlisted({ run: found.command }, { baseScripts: found.scripts ?? null });
   if (!ok.ok) return { command: null, why: `no bar is committed in ${rev.slice(0, 12)} (no ${BAR_PATH}), and the test command detected from ${found.from}, \`${found.command}\`, is not one the verifier accepts (${ok.why}); commit one allowlisted runner command in ${BAR_PATH}` };
+  // GO1: accepted is not enough. A detected bar no reader can grade PASS
+  // (\`cargo test\` today) would block every stop of every such repository.
+  const unread = unreadPart(ok);
+  if (unread) return { command: null, why: `no bar is committed in ${rev.slice(0, 12)} (no ${BAR_PATH}), and the test command detected from ${found.from}, \`${found.command}\`, is not used: ${unread}; commit a command the verifier can read in ${BAR_PATH}` };
   return { command: found.command, source: `detected: ${found.from} as committed in ${rev.slice(0, 12)}` };
 }
 
