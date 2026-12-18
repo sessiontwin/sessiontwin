@@ -744,6 +744,35 @@ The record:
 - **Commit `3608008c` lacks this work's session trailer.** History is not
   rewritten; these lines record both.
 
+## The done gate in other engines (NOT_MEASURED, 2026-12-18)
+
+The done gate now ships for Codex CLI, Gemini CLI and GitHub Copilot CLI as
+well as Claude Code. One gate serves all four: stwin `plugin/lib/engines.mjs`
+translates each engine's hook into Claude Code's, and its tests drive the exact
+command each engine's hooks file declares. What that does not establish:
+
+- **No live session in any of the three.** Each CLI installed the package in a
+  throwaway home (codex-cli 0.179.0, gemini 0.74.1, Copilot CLI 1.0.128). That
+  each one fires the hook at the end of a turn, and acts on the gate's answer,
+  in a signed-in session is NOT_MEASURED.
+- **The subagent check is Claude Code's only.** A SubagentStop is graded only
+  when the gate can read the subagent's transcript, in Claude Code's format.
+  Codex and Copilot subagent stops are recorded NOT_CHECKED; the main stop still
+  grades the whole working tree.
+- **Copilot does not show the gate's message.** Copilot's Stop hook acts on
+  `decision` and `reason` only, so a PASS or a NOT done is on the ledger
+  (`.stwin/receipts`) and not on screen.
+- **Copilot's own cap is 8 blocks in a row.** The gate's cap is 3 by default and
+  at most 8 (`STWIN_GATE_MAX_BLOCKS`), so the gate lets go and writes NOT done
+  first.
+- **Cursor is not shipped.** Its hook contract could not be read for this
+  release; stwin `plugin/lib/engines.mjs` maps a block to Cursor's
+  `followup_message`, UNVERIFIED and wired to no manifest. Cursor's own forum
+  reports that `followup_message` does not always reach the model.
+- **Codex trusts plugin hooks only after `/hooks`.** Until the person trusts
+  them, an installed plugin's hooks do not run, and the gate is off without a
+  word from it.
+
 ## Reporting a new one
 
 See [`SECURITY.md`](SECURITY.md). A sequence of commands that makes the office
