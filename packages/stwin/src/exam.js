@@ -736,6 +736,27 @@ export function lockToBase(read, checkout, baseRev, headRev = "HEAD", preds = []
         scripts.set(part.path, true);
       }
     }
+    // A7 (2026-12-18): a test file the mission ADDED does not share the base
+    // exam's run. A runner runs its files in one process (jest in band, vitest,
+    // pytest, the verifier's unittest runner), so an added file could reach the
+    // report the verifier reads — rewrite it at exit, force exit 0. Every added
+    // file a read runner of these checks would discover is taken out of this
+    // checkout; the check runs again on HEAD as the mission left it (src/verify.js),
+    // where an added test that fails is still a FAIL. A file a check names
+    // literally as an operand is the check's own, and stays.
+    const parts = [];
+    for (const pred of preds) {
+      const plan = allowlisted(pred, { baseScripts });
+      if (plan.ok) parts.push(...plan.parts);
+    }
+    const literal = new Set(parts.flatMap((x) => (Array.isArray(x.paths) ? x.paths : [])));
+    const excluded = [];
+    for (const e of head) {
+      if (e.type !== "blob" || baseSet.has(e.path) || literal.has(e.path) || isConfig(e.path) || e.path.split("/").some((s) => NEVER.has(s))) continue;
+      if (!parts.some((x) => discovers(x, e.path))) continue;
+      rmSync(join(checkout, e.path), { force: true, recursive: true });
+      excluded.push(e.path);
+    }
     // What the mission ADDED (A1): a module next to a base python script, or
     // beside a base test pytest runs, is read for a standard-library name.
     const added = head.filter((e) => e.type === "blob" && !baseSet.has(e.path)).map((e) => e.path);
@@ -744,7 +765,7 @@ export function lockToBase(read, checkout, baseRev, headRev = "HEAD", preds = []
     // it (a submodule's directory included).
     const exam = [...base.filter((e) => lockable(e.path)).map((e) => e.path), ...[...scripts].filter(([, ok]) => ok).map(([p]) => p)];
     const addedAll = head.filter((e) => (e.type === "blob" || e.type === "commit") && !baseSet.has(e.path) && !isConfig(e.path) && !e.path.split("/").some((x) => NEVER.has(x))).map((e) => e.path);   // a config the base lacked was removed above
-    return { ok: true, restored, removed, replaced, baseScripts, specFiles, scripts, added, exam, addedAll };
+    return { ok: true, restored, removed, replaced, baseScripts, specFiles, scripts, added, exam, addedAll, excluded };
   } catch (err) {
     return { ok: false, why: `the base commit's exam could not be restored: ${err?.message || err}` };
   } finally { view?.cleanup(); }
@@ -1323,6 +1344,29 @@ export function assertGuardWhy(rep) {
   if (!g || !g.processes) return "node ran the tests, but no node process reported the assertion guard's exit canary, so whether the assertions that graded them were intact was not measured";
   if (g.tamper?.length) return `the code under test reached the assertions that grade it (${g.tamper.slice(0, 3).join("; ")}${g.tamper.length > 3 ? "; …" : ""}), so a passing assertion here does not say the work is right`;
   return null;
+}
+
+/**
+ * A7: whether a read-runner `part` would run `file` — its runner's default
+ * discovery (jest's and vitest's regardless of a filter operand, which they
+ * match as a pattern, not a directory), or, for node and pytest scoped to
+ * paths, any file of its kind under them. Over-inclusion is safe: an excluded
+ * file is still run on HEAD. A literal operand is the caller's to keep.
+ */
+function discovers(part, file) {
+  if (!READ_RUNNERS.has(part.kind)) return false;
+  if (part.kind === "jest") return JEST_DISCOVERS.test(file);
+  if (part.kind === "vitest") return VITEST_DISCOVERS.test(file);
+  if (part.kind === "node" && NODE_DISCOVERS.test(file)) return true;
+  if (part.kind === "pytest" && PY_TEST_FILE.test(file)) return true;
+  if (part.kind === "unittest" && UNITTEST_FILE.test(file)) return true;
+  return obligationsFor(part, [[file, ""]]).length > 0;
+}
+
+/** A7: the added test files `lockToBase` took out that these parts would have run. */
+export function addedTestsFor(parts, lock) {
+  const out = (Array.isArray(lock?.excluded) ? lock.excluded : []).filter((f) => (parts || []).some((x) => discovers(x, f)));
+  return [...new Set(out)].sort();
 }
 
 /** The reporter node --test loads for this verifier. It runs in the runner's

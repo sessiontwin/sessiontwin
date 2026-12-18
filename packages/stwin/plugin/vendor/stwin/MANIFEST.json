@@ -7,10 +7,10 @@
     "src/command.js": "722665e6ac21572bd8339a11b9988179d4bba9d5ecd8096c31b71c8d9cf8492e",
     "src/constraint.js": "60897583d1228e563a8a5e7da70e2dca00e9808a7ee93839b459bff9742e1904",
     "src/egress.js": "1b2a314d5bd76a0a0fcfc3c24c57c3f53c9298c5b58700d368a294ad52e1e56e",
-    "src/exam.js": "da4ec17afbf2255733ef1578c4045fe893e3201e60b195fac362a7dc0a082038",
+    "src/exam.js": "fa5634a7a948082f89870f31e36726abce6131b6647beee8f29a5918d51f4680",
     "src/participant-isolate.js": "06b5a91656f682e60a69cb04020a660483eedd1afec5ba348677259a4e0d7f40",
     "src/runner-surfaces.js": "7a52d43780ba928d4b9a281781907da70a4dcf071fb8ef5dd0ae25f6ba7b51e9",
     "src/spec.js": "b446d5c17b7fd66d0e563b9455facfec3988bebe9ddcb39e9dfae9cd0222dcfe",
-    "src/verify.js": "5f451dfd0399b81c649ee056ec2e283ce3f61a42b8761674bf441f1c9c823c3a"
+    "src/verify.js": "385ef91a273474569b4f671dbc31a413f34e5687cb02c4b5ce58723a7dce3e24"
   }
 }
