@@ -168,13 +168,13 @@ const input = await readPayload();
 const {
   repoRoot, hookKey, effectSpecForTool, runStwin, saveInflight, touchesRuntime,
   hookInstallRepo, isExploratoryTool, graphExploreNudge,
-  isControlPlaneRead, isRepairDeclaration,
+  isControlPlaneRead, isRepairDeclaration, pinBareStwin,
   insideTree, bareStwinShadow, claimCall, releaseCall, awaitSibling,
   bindToAnchor, firstStwinOnPath,
 } = await loadLib(input, [
   "repoRoot", "hookKey", "effectSpecForTool", "runStwin", "saveInflight", "touchesRuntime",
   "hookInstallRepo", "isExploratoryTool", "graphExploreNudge",
-  "isControlPlaneRead", "isRepairDeclaration",
+  "isControlPlaneRead", "isRepairDeclaration", "pinBareStwin",
   "insideTree", "bareStwinShadow", "claimCall", "releaseCall", "awaitSibling",
   "bindToAnchor", "firstStwinOnPath",
 ]);
@@ -222,7 +222,9 @@ const repo = bound.repo;
 // but the damage happens inside this one. The write itself has to be refused,
 // and this is the only place that sees it while the honest code is still
 // running. Enforce at the choke point, not at the guard.
-const tamper = touchesRuntime(tool, toolInput, repo);
+// The call's own cwd, so a relative glob or `..` is read from where the shell runs.
+const tamper = touchesRuntime(tool, toolInput, repo,
+  typeof input.cwd === "string" && input.cwd ? input.cwd : cwdRepo);
 if (tamper) {
   // B1b — a refusal names the action that resolves it. This one is final for
   // the participant on purpose, so the action it names is the one that exists:
@@ -343,11 +345,27 @@ if (!spec) {
         ? "stwin: a repair declaration is speech, not action — the CLI holds the guards"
         : "stwin: a control-plane read grants sight, not capability";
       if (input.hook_event_name === "PreToolUse") {
+        // Hook gap 2: PATH was checked, but a shell function or alias named
+        // `stwin` runs before PATH is searched. The command that is allowed is
+        // the one pinned to the runtime this hook just verified, by absolute
+        // path, in a form no function or alias can shadow (`pinBareStwin`).
+        // One it cannot rebuild exactly is refused, not allowed as written.
+        let runtime = null;
+        try { runtime = realpathSync(firstStwinOnPath(cwdRepo)); } catch { runtime = null; }
+        const pinned = runtime ? pinBareStwin(cmd, runtime) : null;
+        if (!pinned) {
+          process.stderr.write(
+            "stwin: refusing — this control-plane command could not be pinned to the runtime's own CLI by path\n" +
+            "  a bare `stwin` is admitted unproposed only in a form no shell function or alias can shadow\n" +
+            "  run it as a plain `stwin <subcommand>`, one per line, or by path (.stwin/bin/stwin)\n");
+          process.exit(2);
+        }
         process.stdout.write(JSON.stringify({
           hookSpecificOutput: {
             hookEventName: "PreToolUse",
             permissionDecision: "allow",
             permissionDecisionReason: why,
+            updatedInput: { ...toolInput, command: pinned },
           },
         }));
       } else {
@@ -455,7 +473,10 @@ if (status.status !== 0) {
 // still running at the deadline, this process refuses. Never "the other one
 // probably handled it".
 const key = hookKey(input);
-let claim = claimCall(repo, key);
+// The vendor's id for THIS tool call: both registrations of one call share it,
+// and an earlier identical call does not (hook gap 4).
+const callId = typeof input.tool_use_id === "string" ? input.tool_use_id : null;
+let claim = claimCall(repo, key, "pre", callId);
 if (!claim.ok && claim.sibling) {
   const seen = awaitSibling(repo, key, claim.holder);
   if (seen === "governed") {
@@ -472,7 +493,7 @@ if (!claim.ok && claim.sibling) {
     process.exit(2);
   }
   // "gone": the sibling refused or could not govern. Govern it here.
-  claim = claimCall(repo, key);
+  claim = claimCall(repo, key, "pre", callId);
 }
 // The claim is released on every way out of this process EXCEPT an allow:
 // after an allow it is what a late sibling reads, and `post-tool.mjs` clears it
