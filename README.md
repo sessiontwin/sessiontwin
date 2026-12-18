@@ -30,7 +30,7 @@ no permission prompt: enable it only in repositories you trust. Details in the
 [plugin README](packages/stwin/plugin/README.md) and
 [`packages/stwin`](packages/stwin/README.md).
 
-An employee cannot mark its own work done, and the limits of that claim are published, not hidden: see [KNOWN-LIMITS.md](KNOWN-LIMITS.md). The five shell spellings that turn a composed check into one program forged a PASS when measured on 2026-10-24; that limit is closed, refused and guarded by a test since 2026-12-18. A deleted failing test plus an empty test file forged a PASS when measured on 2026-10-26; that limit is closed too, with its own guard. The four hook gaps that let a governed employee act ungoverned, recorded 2026-10-24, are closed; six more hook gaps recorded that day are not re-checked and stay UNVERIFIED. A qualifying unattended night has never run.
+An employee cannot mark its own work done, and the limits of that claim are published, not hidden: see [KNOWN-LIMITS.md](KNOWN-LIMITS.md). The five shell spellings that turn a composed check into one program forged a PASS when measured on 2026-10-24; that limit is closed, refused and guarded by a test since 2026-12-18. A deleted failing test plus an empty test file forged a PASS when measured on 2026-10-26; that limit is closed too, with its own guard. The four hook gaps that let a governed employee act ungoverned, recorded 2026-10-24, are closed, and so are five of the six more recorded that day; the sixth is narrowed (re-measured 2026-12-18). A qualifying unattended night has never run.
 
 Want the whole office of AI employees? It is self-hosted, further down:
 [The self-hosted office](#the-self-hosted-office).

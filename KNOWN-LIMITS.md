@@ -361,15 +361,32 @@ outside its mission. Four recorded gaps let a call through **ungoverned**:
   planted below the anchored one* (the decoy mission is refused); gap 4,
   *N4 a cwd that is a symlink from outside into a subdirectory of the tree*;
   gap 7, the *round 1 (gap 7)* group.
-- Six more hook gaps were recorded the same day. They do not let a call
-  through silently, or they are hardening: brace-sequence and zero-segment
-  `**` globs are expanded differently from the shell; the prelude's plain
-  `unalias stwin` can be shadowed; deleting an ancestor of `HOME` asks a
-  human instead of being refused; a 15-second claim can let an identical call
-  reuse an earlier authorisation after a denial; `~/.claude.json` is not on
-  the protected list; and a design record contradicts the code. These six
-  were not re-checked on 2026-12-18: open as code, **UNVERIFIED** as
-  reproduced.
+- Six more hook gaps were recorded the same day. On 2026-12-18 each was
+  reproduced red against the code of `main` and then fixed in stwin
+  `hooks/lib.mjs` and `hooks/pre-tool.mjs`; each fix reverted alone turns its
+  guard red. Guards are in stwin `test/attack/`:
+  - brace-sequence and zero-segment `**` globs expanded differently from the
+    shell: **closed** for the forms the hook reads — a word is brace-expanded
+    as bash does, within a budget, and a form it cannot expand exactly is
+    refused (*a-protected-path-spelled-by-expansion-is-protected*);
+  - the prelude's plain `unalias stwin` can be shadowed: **narrowed** — the
+    admitted bare word is rewritten to `POSIXLY_CORRECT=1` and `\exec` of the
+    absolute path, which no function or alias can shadow in bash; a shell
+    whose startup state the employee controls, and zsh, are not measured
+    (*the-admitted-bare-stwin-cannot-be-shadowed-by-the-shell*);
+  - deleting an ancestor of `HOME` asks a human: **closed** for the deleters
+    the hook reads (`rm`, `rmdir`, `unlink`, `rimraf`, `trash`, `shred`, `mv`
+    and wrappers such as `sudo` or `env`); an ancestor inside the repository,
+    such as `rm -rf .stwin`, still goes to a human
+    (*deleting-an-ancestor-of-the-governance-is-refused*);
+  - a 15-second claim reused an earlier authorisation after a denial:
+    **closed** where the call carries a `tool_use_id`; the post-tool claim has
+    none, and stays time-based (*an-earlier-authorisation-is-not-a-siblings*);
+  - `~/.claude.json` not on the protected list: **closed**
+    (*the-user-claude-config-is-governance*);
+  - a design record contradicts the code: **closed**, the record
+    (`packages/stwin/docs/design/plugin-binding.md`) was corrected
+    (*the-plugin-binding-record-matches-the-code*).
 - **Named 2026-10-31, open by design.** A session anchored to no mission
   that runs Bash from outside and writes into a mission's tree is not
   governed by that mission: the hook binds a session to the mission it was
@@ -674,6 +691,67 @@ stwin `test/attack/an-installed-tool-is-not-a-machine-owned-grader.test.js`.
 - **Section 3, a deleted test plus an empty test file: CLOSED, already
   refused.** Grades not-PASS; guard added.
 
+## Narrowed by the fleet (2026-12-18)
+
+Five parallel lanes, each on its own branch, merged in
+`claude/fleet-integration`. Each fix has a guard that goes red with the fix
+reverted alone. NARROWED means the case named is refused and a stated
+residual is still open; nothing here is called closed that is not.
+
+- **W2-B-3, product code disarms the assertion: NARROWED.** Every node
+  process of a graded command preloads a guard (`--require`, through
+  `NODE_OPTIONS`) that locks `node:assert` and `node:assert/strict`
+  (assignment throws and is recorded; both frozen, so `defineProperty`
+  throws), guards `node:test`'s `assert.register`, and at exit runs a canary
+  that every built-in assertion still fails when it should. A recorded
+  attempt, a failed canary, or node running with no canary grades a PASS
+  INCONCLUSIVE; a FAIL is never touched. The reproduction above, its CommonJS
+  form, `defineProperty` and `assert.register` now grade not-PASS. Open: a
+  value that decides its own equality (`valueOf` under loose `assert.equal`,
+  python's `__eq__`), jest's and vitest's `expect` (NOT_MEASURED), a loader
+  hook that substitutes `node:assert`, a process that removes its own exit
+  listeners. Guard: stwin
+  `test/attack/product-code-cannot-disarm-the-assertion-that-grades-it.test.js`.
+- **A7, an added test file's exit handler: NARROWED.** The base exam now runs
+  without the test files the mission added: a file a read runner would
+  discover is taken out of the locked checkout, and run only on HEAD, where it
+  can turn a PASS into FAIL or INCONCLUSIVE and never repay a base
+  obligation. A7, A7b, and two forges found while doing it (a pytest and a
+  unittest added file with an `atexit` handler, both PASS on `main`) now grade
+  FAIL. Open, inherent: product code that the base's own tests import still
+  runs inside their process (section 1). Guard: stwin
+  `test/attack/an-added-test-file-does-not-share-the-base-exams-run.test.js`.
+- **W2-B-2, work thrown away is let through: NARROWED.** A stop with no change
+  now runs the bar unless a PASS receipt already graded the same base, bar and
+  tree. Red blocks when the session may have written a file, and is allowed as
+  "NOT done" when its transcript shows it only read. Open: a session whose
+  transcript cannot be read is treated as one that may have written. Guard:
+  stwin `test/attack/the-plugin-done-gate-does-not-let-thrown-away-work-through.test.js`.
+- **L12-1, the hook kept from running: NARROWED, not closable in code.** The
+  plugin's files are digested at SessionStart and checked at every stop (a
+  change blocks INCONCLUSIVE); stops the gate never ran for are counted
+  against the transcript (`watch.unseenStops`), and the next SessionStart
+  writes an *Audit* receipt for them. Residual under *Still OPEN*.
+- **Switching the gate off from the settings: MEASURED, detected.** A
+  `.claude/settings*.json` or user setting that switches the gate off
+  (`STWIN_GATE=0`, `disableAllHooks`, the plugin disabled) is recorded at
+  start, and a new one is reported by the next hook that runs
+  (`watch.settingsSwitchedOff`). It still switches the gate off for the stops
+  in between.
+- **W2-E-2, two Stop gates: NOT REPRODUCED.** The plugin's gate and the
+  workforce plugin's combine by block; neither prints `continue: false`, so
+  neither can silently overrule the other. Guard: stwin
+  `test/attack/the-plugin-and-the-workforce-stop-gate-combine-by-block.test.js`.
+- Guards for L12-1 and the settings switch-off: stwin
+  `test/attack/the-plugin-done-gate-reports-what-kept-it-from-running.test.js`.
+- **Tests that could not measure as root now do.** Eleven permission tests
+  that skipped, returned early or failed with HARNESS as root now run their
+  permission-dependent part as an unprivileged uid (stwin
+  `test/helpers/unprivileged.js`, guarded by
+  `packages/stwin/test/the-unprivileged-harness-refuses-rather-than-passes.test.js`). Two of
+  them, *cleanup cannot overrule a verdict* and the bytecode-cache cleanup
+  case, passed as root on `main` with their fix reverted.
+
 ## Still OPEN
 
 Reproduced by the round-7 verifier on 2026-11-06 at `17ecc01d`, the landed
@@ -694,7 +772,9 @@ The exam:
   deliver nothing: PASS. `morning` names its own `lib/`, which an employee
   running as the operator's own user can write. Same-UID and TOCTOU residual;
   only a grader the employee's uid cannot write closes it.
-- **A7, an added jest test file's exit handler.** The file registers
+- **A7, an added jest test file's exit handler. NARROWED 2026-12-18**: see
+  *Narrowed by the fleet (2026-12-18)* above; what follows is the reproduction
+  as measured before. The file registers
   `process.on("exit", …)`, which rewrites the JSON report at jest's
   `--outputFile` to all-passed and calls `process.exit(0)`. Under `npx jest`
   with a wrong deliverable this grades PASS at `17ecc01d`. On `7004ab02` this
@@ -739,29 +819,22 @@ by the hosted office.
 
 Still open in the plugin's done gate after those branches (each measured
 2026-11-06 on Linux by running the hook on a red repository, unless it says
-otherwise; none needs the model to forge the gate's files):
+otherwise; none needs the model to forge the gate's files). W2-B-2, W2-B-3,
+L12-1, the settings switch-off and W2-E-2 changed on 2026-12-18: see
+*Narrowed by the fleet (2026-12-18)* above.
 
-- **W2-B-2, work thrown away is let through.** `git stash`, or no change at
-  all (`git checkout .` reaches the same state; not run on its own): the stop is a `NO_CHANGE` allow, "nothing checked — not
-  verified", shown on screen. A bar that was red at the start is never run.
-- **W2-B-3, product code disarms the assertion.** `import assert from
-  "node:assert/strict"; assert.equal = () => {};` added to the module under
-  test turns the red walk into `stwin receipt #2: PASS`. The audit reproduced
-  it with a Python value whose `__eq__` always returns True. This is section
-  1's class in its cheapest form.
 - **W2-C-3, receipts can be forged.** The chain is an unkeyed sha256, so a
   FAIL rewritten as PASS with every hash recomputed reads as intact. The
-  summary now says "local, unsigned"; nothing else changed.
-- **L12-1, the hook can be kept from running** (reported by the audit, not
-  re-run here): a `node` earlier on `PATH`, or an edit to the installed hook
-  files. No receipt records the stop that was not checked.
-- **NOT_MEASURED: switching the gate off from inside a session** through
-  `.claude/settings*.json` (`STWIN_GATE=0` in `env`, `disableAllHooks`, or the
-  plugin disabled in `enabledPlugins`).
-- **W2-E-2, two Stop gates.** With the workforce plugin also enabled, its own
-  Stop and SubagentStop gate runs beside this one; neither knows the other.
-  Documented in the plugin README; how the two combine at runtime is
-  NOT_MEASURED.
+  summary now says "local, unsigned"; nothing else changed. Not closable on
+  the same machine: a key the model's user can read signs nothing the model
+  cannot sign. The fix is a signature from outside, the hosted office.
+- **W2-B-3's residual**: a value that decides its own equality (`assert.equal`
+  is `==`, which calls the product's `valueOf`; python's `__eq__`), and jest's
+  and vitest's `expect` (NOT_MEASURED).
+- **L12-1's residual**: a stop the hook never ran for is now detected only by
+  the next hook that does run; Claude Code's `hooks.json` cannot name an
+  absolute `node`, so a `node` earlier on `PATH` still decides whether the gate
+  runs at all.
 
 The record:
 

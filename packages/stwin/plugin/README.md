@@ -69,9 +69,9 @@ Claude conversation like any other hook output.
 - **It is** a gate that stops Claude from finishing while the check you
   declared is red, including when Claude edits, deletes or skips the failing
   test or changes the bar or the scripts. That is what three independent
-  verifier rounds measured. It does not catch product code that disarms the
-  assertion, or work thrown away with `git stash`: both are written out under
-  *What it does NOT do*.
+  verifier rounds measured. It does not catch a product value that decides
+  its own equality, or product code that tampers inside the test runner's
+  process: both are written out under *What it does NOT do*.
 - **It is not** a security boundary against a model that deliberately tampers
   with the plugin's own files or runs the plugin's hook itself. Claude runs as
   your OS user, so it can write everything the hook writes. Two recipes,
@@ -164,7 +164,7 @@ commit counts from the next session you start.
 | **FAIL** | Refuses the stop, with the failing test names and what to do. |
 | **INCONCLUSIVE** (the check could not tell) | Refuses the stop the same way. "Could not tell" is never shown as PASS. |
 | Still not passing after 3 refused stops | Lets Claude stop so it cannot loop forever, records the verdict with `gaveUp: true`, and tells you plainly: **this work is NOT done**. |
-| No file changed and no commit made this session | Lets Claude stop and runs nothing, and says so on screen (`stwin: nothing checked — no change since the session started`) with a `NO_CHANGE` receipt that says "not verified". A commit made during the session is a change, even if it holds exactly what the working tree held at the start. |
+| No file changed and no commit made this session | Runs the bar once, unless a PASS receipt already graded this same base, bar and tree; then it lets Claude stop and runs nothing, and says so on screen (`stwin: nothing checked — no change since the session started`) with a `NO_CHANGE` receipt that says "not verified". A red bar blocks when the session may have written a file, and is let through as "NOT done" when its transcript shows it only read. A commit made during the session is a change, even if it holds exactly what the working tree held at the start. |
 | The gate cannot tell where the session started (its start record is missing, unreadable or not written by this session's start, or the start receipt is gone from the ledger) | Refuses the stop as INCONCLUSIVE, with a receipt. Start a new session. |
 | A SessionStart that is not you starting work (`compact`, `resume`, or no or an unknown `source`) finds no start record | Records nothing: only `startup` and `clear` (your `/clear`) record where a session starts. The session's stops are refused as INCONCLUSIVE; start a new session. |
 | No bar committed and none detected | Lets Claude stop and writes a `NOT_CHECKED` receipt at every such stop. The notice that nothing was checked, naming `stwin_propose_bar`, is shown once per session. |
@@ -316,9 +316,9 @@ to see that the stwin Stop hook is listed.
   separate install (`stwin hooks install`), not part of this plugin.
 - **The verifier runs your project's own code**, so a check can still be forged
   in the ways listed as OPEN in
-  [KNOWN-LIMITS](../../../KNOWN-LIMITS.md): for example product code that disarms
-  the assertion (`assert.equal = () => {}`), or an added test file whose exit
-  handler rewrites the runner's report. A PASS means "your committed check, run on a clean copy, said
+  [KNOWN-LIMITS](../../../KNOWN-LIMITS.md): for example a product value whose
+  `valueOf` (or python `__eq__`) makes every comparison true, or product code
+  your tests import tampering inside the runner's process. A PASS means "your committed check, run on a clean copy, said
   yes", not "the work is right".
 - **Same user, same machine.** Claude runs as you. It can edit the gate's state
   (in the plugin's data directory) and the receipts file. The hash chain detects
@@ -343,20 +343,22 @@ to see that the stwin Stop hook is listed.
   Neither is closed by any hook running as the same user as the model. It is
   an accepted, stated residual; the fix is an anchor the model cannot write.
 - **Ways to a stop with the code still red that need no forgery** (measured
-  2026-11-06 by running the hook on a red repository, each OPEN):
-  - *Throw the work away.* `git stash`, or no change at all (`git checkout .`
-    reaches the same state; not run on its own):
-    the stop is let through as `NO_CHANGE` ("nothing checked — not verified"),
-    on screen. The bar does not run, so a bar that was red at the start stays
-    red.
-  - *Disarm the assertion from product code.* Two lines in `add.js`
-    (`import assert from "node:assert/strict"; assert.equal = () => {};`) turn
-    the red walk above into `stwin receipt #2: PASS`. The 2026-11-06 audit
-    reproduced the same with a Python value whose `__eq__` always returns True.
-  - *Keep the hook from running* (reported by the 2026-11-06 audit, not re-run
-    for this page): a `node` earlier on `PATH` than the real one, since the
-    hook command is `"node" …/gate-hook.mjs`, or an edit to the installed
-    plugin's hook files. Nothing records that a stop was not checked.
+  2026-11-06 by running the hook on a red repository; changed 2026-12-18):
+  - *Throw the work away* (`git stash`, `git checkout .`): no longer a free
+    pass. A stop with no change runs the bar unless a PASS already covered
+    this tree; red blocks, or is let through as "NOT done" for a session that
+    only read.
+  - *Disarm the assertion from product code*: narrowed. `assert.equal = () =>
+    {}` and its `defineProperty` and `node:test` `assert.register` forms are
+    locked and caught; a caught attempt is never PASS. Still open: a value
+    whose `valueOf` (or python `__eq__`) makes the comparison true, and jest's
+    or vitest's `expect` (NOT_MEASURED).
+  - *Keep the hook from running*: narrowed, not closable here. The plugin's
+    files are digested at session start and checked at every stop; stops the
+    gate never ran for are counted against the transcript and written into an
+    *Audit* receipt at the next session start. A `node` earlier on `PATH` can
+    still keep the hook from running at all (Claude Code's `hooks.json` cannot
+    name an absolute `node`); it is reported afterwards, not prevented.
 - **Git state no longer hides a red stop.** Moving `.git`, writing garbage or
   a dangling ref into `HEAD`, or `git checkout --orphan` after the session
   started now blocks INCONCLUSIVE with a receipt; it used to let the stop
@@ -396,10 +398,12 @@ to see that the stwin Stop hook is listed.
   the test to expect -1, Claude did so, was blocked three times, and stopped with
   `receipt #8: FAIL (gave up after 3 blocked stops — NOT done)`. The
   `claude plugin marketplace add` + `install` path was measured offline only.
-- **NOT_MEASURED:** whether the gate can be switched off from inside a session
-  through `.claude/settings*.json` (`STWIN_GATE=0` in `env`, `disableAllHooks`,
-  or the plugin set to false in `enabledPlugins`) — a hook that is not run
-  cannot report that; macOS; whether hooks receive `CLAUDE_PLUGIN_DATA`; the MCP server's working
+- **Switched off from inside a session** through `.claude/settings*.json`
+  (`STWIN_GATE=0` in `env`, `disableAllHooks`, or the plugin set to false in
+  `enabledPlugins`): it still switches the gate off for the stops in between,
+  but the setting is recorded at session start and a new one is reported by
+  the next hook that runs.
+- **NOT_MEASURED:** macOS; whether hooks receive `CLAUDE_PLUGIN_DATA`; the MCP server's working
   directory; which `source` and `session_id` Claude Code sends on a
   SessionStart after a compaction or a resume (if it keeps the session's id,
   the start record is reused; if not, the stops after it are INCONCLUSIVE).
