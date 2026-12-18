@@ -1471,3 +1471,44 @@ export function participantIsolationThreatModel(env = process.env, opts = {}) {
     user_source: status.user_source,
   };
 }
+
+/**
+ * A2 (2026-12-18): the uid a participant launched under these operator
+ * settings runs as, for the verifier to ask whether that uid could have written
+ * a machine-owned grader. Read the same way the launch reads it
+ * (`participantIsolationStatus`), from the operator's environment.
+ *
+ *   { uid, groups, sameUid, source }   the uid is known (`groups` null when
+ *                                       `id -G` could not say: read as "any")
+ *   { uid: null, why }                  it is not — said on the verdict, never
+ *                                       read as "could not write"
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {{ run?: typeof spawnSync, runId?: typeof spawnSync, operatorEnv?: object }} [opts]
+ */
+export function graderParticipant(env = process.env, opts = {}) {
+  const self = runtimeUid();
+  let status;
+  try { status = participantIsolationStatus(env, opts); }
+  catch (err) { return { uid: null, why: `the participant's isolation settings could not be read (${err?.message || err})` }; }
+  if (status.status === "user") {
+    const uid = resolveUserUid(status.participant_user, opts);
+    if (uid == null) return { uid: null, why: `the uid of participant user '${status.participant_user}' could not be read (id -u failed)` };
+    const run = opts.runId || spawnSync;
+    let groups = null;
+    try {
+      const r = run("id", ["-G", status.participant_user], { encoding: "utf8", timeout: 5000 });
+      if (r && !r.error && r.status === 0) {
+        const g = String(r.stdout || "").trim().split(/\s+/).map(Number);
+        if (g.length && g.every((n) => Number.isInteger(n) && n >= 0)) groups = g;
+      }
+    } catch { groups = null; }
+    return { uid, groups, sameUid: uid === self, source: `participant user '${status.participant_user}'` };
+  }
+  if (!status.require && self != null) {
+    let groups = null;
+    try { groups = typeof process.getgroups === "function" ? process.getgroups() : null; } catch { groups = null; }
+    return { uid: self, groups, sameUid: true, source: "same-uid posture (STWIN_ALLOW_SAME_UID_PARTICIPANT)" };
+  }
+  return { uid: null, why: "no participant user is resolved and same-uid is not allowed, so no participant uid is known" };
+}

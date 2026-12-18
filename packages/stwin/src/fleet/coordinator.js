@@ -2,7 +2,8 @@
 
 import { spawn } from "node:child_process";
 import { writeFileSync, readFileSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, delimiter, isAbsolute } from "node:path";
+import { graderDigestsAt } from "../exam.js";
 import { fileURLToPath } from "node:url";
 import { Log } from "../log.js";
 import { decideSync, VERDICTS } from "../verifiers/index.js";
@@ -295,6 +296,13 @@ export function fleetStart(repo, manifest) {
     baseRev: git(repo, ["rev-parse", "HEAD"]) || null,
     constraints: [],
     fleet: true,
+    // A2 (2026-12-18): the machine-owned graders' content before any stream
+    // runs, as `stwin start` records it (src/exam.js graderDigestsAt).
+    ...(() => {
+      const graders = graderDigestsAt([...(contract.invariants || []), ...(contract.outcomes || []), ...(contract.constraints || [])],
+        String(process.env.STWIN_GRADER_ROOTS ?? "").split(delimiter).map((x) => x.trim()).filter((x) => x && isAbsolute(x)));
+      return graders ? { spec: { graders } } : {};
+    })(),
   }, "human");
 
   manifest.started_at = new Date().toISOString();
