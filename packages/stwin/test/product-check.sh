@@ -329,7 +329,8 @@ PY
     STWIN_WORKER_EDIT="$edit" node "$STWIN" run --failover script --script "$ROOT/test/helpers/worker.js" --max-wait-ms 15000 ) > "$SCRATCH/p3-run.txt" 2>&1; rc=$?
   say "  stwin run       → exit $rc"
 
-  grep -q 'COMPLETE' "$SCRATCH/p3-run.txt" || { no P3 "run did not reach COMPLETE (exit $rc) — see $SCRATCH/p3-run.txt"; return; }
+  # The scratch directory is gone with the runner: say what the run said.
+  grep -q 'COMPLETE' "$SCRATCH/p3-run.txt" || { say "  ── last 40 lines of p3-run.txt ──"; tail -40 "$SCRATCH/p3-run.txt" | sed 's/^/  | /'; no P3 "run did not reach COMPLETE (exit $rc) — see $SCRATCH/p3-run.txt"; return; }
 
   # Assert on the LEDGER, not on what the terminal printed. Display text is the
   # weakest available observable — `stwin log` once printed CHAIN BROKEN and
