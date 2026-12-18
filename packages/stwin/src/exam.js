@@ -404,6 +404,28 @@ export function graderForm(text, owned) {
   if (rootBad !== undefined) return { why: `${said}: the grader-owned directory \`${home}\` is inside a package-manager or test-runner installation (\`${rootBad}\`)` };
   const below = relative(home, s.rp).split("/").find((c) => c && (c.toLowerCase() === "node_modules" || c.toLowerCase() === ".bin" || runnerPart(c)));
   if (below !== undefined) return { why: `${said}: the script \`${s.rp}\` is inside a package-manager or test-runner installation (\`${below}\`), which runs what the mission's tree names` };
+  // F3 (closed 2026-12-18): a name list cannot know every runner. nodemon's bin
+  // script and playwright's cli.js were accepted when the operator named a
+  // `node_modules`, or a runner's own package, as grader-owned. So, by shape:
+  // the grader-owned directory is not itself a `node_modules`; no package.json
+  // from the script's directory up to the grader-owned directory declares a
+  // `bin` (an installed command-line tool, whatever its name); and the script
+  // is not the `bin` target of the package it lives in, however far up.
+  if (basename(home).toLowerCase() === "node_modules") return { why: `${said}: the grader-owned directory \`${home}\` is a node_modules directory, where any installed tool could be named a grader` };
+  const pkgAt = (d) => { try { return JSON.parse(readFileSync(join(d, "package.json"), "utf8")); } catch { return null; } };
+  const binTargets = (d, pkg) => {
+    const b = pkg?.bin;
+    const list = typeof b === "string" ? [b] : b && typeof b === "object" ? Object.values(b).filter((x) => typeof x === "string") : [];
+    return list.map((x) => { try { return realpathSync(join(d, x)); } catch { return join(d, x); } });
+  };
+  for (let d = dirname(s.rp); ; d = dirname(d)) {
+    const pkg = pkgAt(d);
+    const inHome = within(home, d);
+    if (pkg && inHome && pkg.bin) return { why: `${said}: \`${join(d, "package.json")}\` declares a command-line tool (\`bin\`), so the grader-owned directory holds an installed program, not a grader` };
+    if (pkg && binTargets(d, pkg).includes(s.rp)) return { why: `${said}: the script \`${s.rp}\` is the command-line entry of the package at \`${d}\`, a general-purpose program, not a grader` };
+    if (pkg && !inHome) break;   // the nearest package above the grader-owned directory is the last one asked
+    if (basename(d).toLowerCase() === "node_modules" || d === dirname(d)) break;
+  }
   const bad = data.find((a) => CODE_LOADING_ARG.test(a));
   if (bad !== undefined) return { why: `${said}: the argument \`${bad}\` is spelled like an option that loads code, and a machine-owned grader's arguments are literal data only` };
   return { part: { kind: "grader", interpreter: i.rp, script: s.rp, argv: words } };
@@ -1035,15 +1057,92 @@ const PY_SKIP_DECL = /^[ \t]*@(?:unittest\.skip[ \t]*\(|pytest\.mark\.skip(?![\w
 export function declaredSkips(path, text) {
   const out = [];
   if (/\.py$/i.test(path)) {
-    for (const m of text.replace(/#[^\n]*/g, " ").matchAll(PY_SKIP_DECL)) out.push(m[1]);
+    const src = text.replace(/#[^\n]*/g, " ");
+    for (const m of src.matchAll(PY_SKIP_DECL)) if (pyUnconditional(src, m.index)) out.push(m[1]);
     return out;
   }
   if (!/\.[mc]?[jt]sx?$/i.test(path)) return out;
   const src = stripJsComments(text);
-  for (const m of src.matchAll(JS_DECL)) if (m[1] === "skip" || m[1] === "todo") out.push(unescape(m[3]));
-  for (const m of src.matchAll(JS_XDECL)) out.push(unescape(m[2]));
-  for (const m of src.matchAll(JS_OPTDECL)) if (JS_OPT_SKIP.test(m[3].trim())) out.push(unescape(m[2]));
+  // Positions are judged on a copy with every string emptied in place (same
+  // length), so a brace or a keyword inside a test name cannot move a block.
+  const shape = blankStringsKeepLength(src);
+  for (const m of src.matchAll(JS_DECL)) if ((m[1] === "skip" || m[1] === "todo") && jsUnconditional(shape, m.index)) out.push(unescape(m[3]));
+  for (const m of src.matchAll(JS_XDECL)) if (jsUnconditional(shape, m.index)) out.push(unescape(m[2]));
+  for (const m of src.matchAll(JS_OPTDECL)) if (JS_OPT_SKIP.test(m[3].trim()) && jsUnconditional(shape, m.index)) out.push(unescape(m[2]));
   return out;
+}
+
+/**
+ * V7-N2 (closed 2026-12-18): a skip is the base's own decision only where the
+ * declaration runs whatever the product's state is. `if (flags.legacy)
+ * test.skip("adds")` in the base, with the mission flipping `flags.legacy`,
+ * graded PASS because the regexes above found the declaration and could not
+ * see the `if`. So a declaration counts only when its statement starts at a
+ * statement boundary (not after `)`, `else`, `?`, `:`, `&&`, `||`, `=>`), and
+ * every block that encloses it is the file itself or a `describe`/`suite`/
+ * `context` callback. Anything else — an `if`, a loop, a helper function, a
+ * `switch` — is not read as a declaration, so the runner's skip of that test
+ * is "not the base's decision" and the check is INCONCLUSIVE, never PASS.
+ */
+const blankStringsKeepLength = (src) => src
+  .replace(/"(?:\\.|[^"\\\n])*"/g, (s) => `"${" ".repeat(s.length - 2)}"`)
+  .replace(/'(?:\\.|[^'\\\n])*'/g, (s) => `'${" ".repeat(s.length - 2)}'`)
+  .replace(/`(?:\\.|[^`\\])*`/g, (s) => `\`${s.slice(1, -1).replace(/[^\n]/g, " ")}\``);
+const SUITE_OPENER = /(?<![\w$.])(?:describe|suite|context)(?:\s*\.\s*(?:only|skip|todo))?\s*\(\s*(["'`])\s*\1\s*,\s*(?:async\s*)?(?:\(\s*\)\s*=>|function\s*\(\s*\))\s*$/;
+export function jsUnconditional(shape, at) {
+  // The statement must begin here: what precedes it, past whitespace, is a
+  // boundary the statement does not depend on.
+  const head = shape.slice(0, at);
+  const before = head.replace(/\s+$/, "");
+  if (before && !/[;{}]$/.test(before)) {
+    // No semicolon: a newline may end the previous statement (ASI), unless what
+    // precedes is a header that takes this statement as its body.
+    if (!/\n\s*$/.test(head)) return false;
+    if (/(?:^|[^\w$])(?:else|do)$/.test(before) || /(?:=>|[?:,&|=+\-*/%!<>(\[])$/.test(before)) return false;
+    if (before.endsWith(")")) {
+      let k = 0, j = before.length - 1;
+      for (; j >= 0; j--) { const d = before[j]; if (d === ")") k++; else if (d === "(" && --k === 0) break; }
+      if (/(?:^|[^\w$.])(?:if|for|while|switch|with|catch)\s*$/.test(before.slice(0, Math.max(0, j)))) return false;
+    }
+  }
+  // Every enclosing block, innermost first, must be a suite callback.
+  let depth = 0;
+  let innermost = -1;
+  for (let i = at - 1; i >= 0; i--) {
+    const c = shape[i];
+    if (c === "}") depth++;
+    else if (c === "{") {
+      if (depth > 0) { depth--; continue; }
+      if (innermost < 0) innermost = i;
+      if (!SUITE_OPENER.test(shape.slice(Math.max(0, i - 400), i))) return false;
+    }
+  }
+  // Within the innermost block, no bracket left open before us: an unclosed
+  // `(` or `[` means this is an argument (`[1, 2].forEach(n => test.skip(…))`).
+  let k = 0;
+  for (let j = at - 1; j > innermost; j--) {
+    const d = shape[j];
+    if (d === ")" || d === "]") k++;
+    else if (d === "(" || d === "[") { if (k === 0) return false; k--; }
+  }
+  return true;
+}
+/** Python: the decorated `def` is at module level, or directly in a class
+ *  body whose class is itself at module level (or nested only in classes). No
+ *  `if`/`else`/`for`/`while`/`try`/`with`/`def` header may enclose it. */
+export function pyUnconditional(src, at) {
+  const lines = src.slice(0, at).split("\n");
+  const first = src.slice(at).split("\n")[0];
+  let indent = /^[ \t]*/.exec(first)[0].replace(/\t/g, "    ").length;
+  for (let i = lines.length - 2; i >= 0 && indent > 0; i--) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    const ind = /^[ \t]*/.exec(line)[0].replace(/\t/g, "    ").length;
+    if (ind >= indent) continue;
+    if (!/^[ \t]*class\s+\w+[^\n]*:\s*$/.test(line)) return false;
+    indent = ind;
+  }
+  return indent === 0;
 }
 
 /** Node's own discovery, for `node --test` with no path (node 22 docs). */
