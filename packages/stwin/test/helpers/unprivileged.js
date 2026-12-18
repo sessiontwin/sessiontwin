@@ -97,12 +97,22 @@ export function takeBack(path) { chownTree(path, process.getuid(), process.getgi
  * with a private HOME/TMPDIR it owns and STWIN_TEST_UNPRIVILEGED_CHILD=1, and
  * require every name in `arms` to come back `ok` — a name that never comes back
  * is a HARNESS failure (the child did not reach it), never a pass. `extraArgs`
- * go before the file (e.g. a --test-name-pattern). Returns the child's stdout.
+ * go before the file (e.g. a --test-name-pattern). `lend` names single files
+ * the test itself must chmod (a shipped file of this repository): each is
+ * chowned to `who` for the child's run and given back to its recorded owner
+ * afterwards, whatever happened. Returns the child's stdout.
  */
-export function runArmsAs(who, fileUrl, arms, { extraArgs = [], env: extraEnv = {}, timeout = 300_000 } = {}) {
+export function runArmsAs(who, fileUrl, arms, { extraArgs = [], env: extraEnv = {}, timeout = 300_000, lend = [] } = {}) {
   if (who.refused) throw new assert.AssertionError({ message: `HARNESS: running as root, and no uid for which permissions hold could be had, so these arms measure nothing here: ${who.refused}` });
   const base = mkdtempSync(join(tmpdir(), "stwin-unprivileged-run-"));
+  const lent = [];
   try {
+    for (const p of lend) {
+      const st = lstatSync(p);
+      if (!st.isFile()) throw new Error(`HARNESS: runArmsAs lends single regular files only, and ${p} is not one`);
+      lent.push([p, st.uid, st.gid]);
+      chownSync(p, who.uid, who.gid);
+    }
     // HOME and TMPDIR are SIBLINGS, never one inside the other: the linux
     // sandbox lays a discard-on-exit overlay over HOME, so a TMPDIR under HOME
     // silently drops every graded command's writes to $TMPDIR — and a test of
@@ -134,6 +144,7 @@ export function runArmsAs(who, fileUrl, arms, { extraArgs = [], env: extraEnv = 
     assert.match(out.stdout, /^# fail 0$/m, tail);
     return out.stdout;
   } finally {
+    for (const [p, uid, gid] of lent) chownSync(p, uid, gid);
     rmSync(base, { recursive: true, force: true });
   }
 }

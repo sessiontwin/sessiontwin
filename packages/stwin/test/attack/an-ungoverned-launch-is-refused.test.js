@@ -23,6 +23,7 @@ import { governed, available, DEFAULT_ADAPTERS, ParticipantRegistry } from "../.
 import { touchesRuntime } from "../../hooks/lib.mjs";
 import { Supervisor } from "../../src/supervise.js";
 import { claudeSettings } from "../../src/hooks.js";
+import { measuredAsUnprivileged } from "../helpers/unprivileged.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -166,6 +167,10 @@ describe("a participant whose governance is absent is refused at handover", () =
     // imports it) while `pre-tool.mjs` and `post-tool.mjs` are not — and a
     // guard must not rest on an accident.
     const shipped = join(HERE, "..", "..", "hooks", "post-tool.mjs");
+    // As root this measures as an unprivileged uid that is lent the shipped
+    // file for the run (test/helpers/unprivileged.js), instead of standing
+    // down UNVERIFIED below. The stand-down stays for a uid that still reads it.
+    if (measuredAsUnprivileged("the authenticity check refuses when the SHIPPED copy cannot be read", import.meta.url, { lend: [shipped] })) return;
     const repo = governedRepo("stwin-digest-");
     const mode = statSync(shipped).mode;
     try {

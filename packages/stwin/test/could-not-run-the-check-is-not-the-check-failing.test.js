@@ -54,6 +54,7 @@ import { writeFileSync, mkdirSync, chmodSync, readFileSync, symlinkSync } from "
 import { join } from "node:path";
 import { must } from "./helpers/spawn.js";
 import { scratch } from "./helpers/scratch.js";
+import { measuredAsUnprivileged } from "./helpers/unprivileged.js";
 
 import { verify, matchResourceExhaustion, namesAFailingCheck } from "../src/verify.js";
 
@@ -216,6 +217,10 @@ describe("a check the machine could not run is not a check that failed", () => {
   });
 
   test("a file grep_count could not read is not a file that is clean", (t) => {
+    // As root the premise (an unreadable file) cannot exist in this process, so
+    // the test runs as an unprivileged uid (test/helpers/unprivileged.js)
+    // instead of NOT_MEASURED. The stand-down below stays for any other uid that reads a 0000 file.
+    if (measuredAsUnprivileged("a file grep_count could not read is not a file that is clean", import.meta.url)) return;
     // The `catch { continue; }` half. A file that cannot be read contributes no
     // matches, and no matches under `max: 0` is indistinguishable from
     // compliance — the check does not fail, it ceases to exist over exactly the
