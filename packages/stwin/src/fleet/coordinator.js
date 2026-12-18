@@ -611,9 +611,9 @@ async function runStream(repo, manifest, stream, { script, keysHome, failover = 
  * @param {string} repo
  * @returns {object} a verify()-shaped verdict: `{verdict, results, …}`
  */
-function parentVerification(contract, repo) {
+function parentVerification(contract, repo, spec = null) {
   const d = decideSync("code.contract.v1", {
-    contract, repo, executor: "fleet-coordinator", verifier: "fleet-verifier",
+    contract, repo, executor: "fleet-coordinator", verifier: "fleet-verifier", spec,
   });
   return d.result ?? {
     verdict: d.verdict,
@@ -802,7 +802,11 @@ export async function fleetRun(repo, manifest, {
         throw new FleetError(`integration branch ${integration} missing after all streams passed: ${err.message}`);
       }
       const contract = parentContract(manifest.parent.done_when);
-      parentVerdict = parentVerdictOf(parentVerification(contract, repo));
+      // A2: what fleetStart recorded of the machine-owned graders before any
+      // stream ran (MissionCreated.spec.graders) is what the parent is graded
+      // against — recorded and never read would be no check at all.
+      const created = log.read().filter((e) => e.type === "MissionCreated").pop();
+      parentVerdict = parentVerdictOf(parentVerification(contract, repo, created?.payload?.spec ?? null));
       const ending = parentVerdict.passed ? "COMPLETED" : "ABANDONED";
       // Before the rollup: a verdict this ledger cannot carry is never written
       // or returned as the fleet's. See `settledRefusal`.
