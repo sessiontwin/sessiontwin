@@ -82,6 +82,7 @@ import { lstatSync, statSync, existsSync, mkdirSync, writeFileSync, rmSync, read
 import { execFileSync } from "node:child_process";
 import { join, dirname, relative, isAbsolute, basename } from "node:path";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { isSpecPath } from "./spec.js";
 import { tokenizeCommand, splitConjunction } from "./command.js";
 
@@ -1188,6 +1189,143 @@ export function obligationsFor(part, specFiles) {
   return out;
 }
 
+/**
+ * W2-B-3: the assertion guard every node process of a graded command preloads
+ * (`--import`, through the collector's NODE_OPTIONS), before any test file or
+ * product module is loaded.
+ *
+ * Measured 2026-12-18: `import assert from "node:assert/strict"; assert.equal
+ * = () => {};` in the module under test turned a red walk into PASS, and so did
+ * `require("node:test").assert.register("equal", () => {})` for `t.assert`.
+ *
+ * What it does, in each process:
+ *   - every writable own property of `node:assert` and `node:assert/strict`
+ *     becomes an accessor whose getter returns the original and whose setter
+ *     RECORDS the attempt and throws (in sloppy code too); both objects, and
+ *     `AssertionError` with its prototype, are then frozen, so
+ *     `Object.defineProperty` and `Object.setPrototypeOf` on them throw;
+ *   - `node:test`'s `assert.register` refuses, and records, a name that is
+ *     already an assertion (`equal`, `ok`, …); new names still register;
+ *   - at exit, a CANARY: every built-in assertion is called with a failing
+ *     argument and must throw `ERR_ASSERTION`, and every original must still be
+ *     in place. One line per process.
+ * Any recorded attempt, failed canary or guard error grades a PASS
+ * INCONCLUSIVE (`assertGuardWhy`). It never touches a FAIL.
+ *
+ * What it does NOT close, said where the limit is written: a value that decides
+ * its own equality (`assert.equal`'s `==` calls the product's `valueOf`;
+ * python's `__eq__`), jest's and vitest's `expect` (`expect.extend` is their
+ * API), a module that swaps what `node:assert` resolves to through a loader
+ * hook before the test imports it, and a process that removes its own exit
+ * listeners (no canary line — the lock itself still holds). In-process: the
+ * code under test shares the process with the assertion that grades it.
+ */
+const assertGuard = (out) => `import { appendFileSync } from "node:fs";
+import { createRequire } from "node:module";
+const OUT = ${JSON.stringify(out)};
+const require = createRequire(import.meta.url);
+const say = (line) => { try { appendFileSync(OUT, JSON.stringify({ pid: process.pid, ...line }) + "\\n"); } catch { /* the canary line is then missing */ } };
+try {
+  const assert = require("node:assert");
+  const strict = require("node:assert/strict");
+  const AE = assert.AssertionError;
+  const locked = [["node:assert", assert], ["node:assert/strict", strict]];
+  const originals = [];
+  for (const [name, o] of locked) {
+    for (const k of Reflect.ownKeys(o)) {
+      const d = Object.getOwnPropertyDescriptor(o, k);
+      if (!d || !d.configurable || !("value" in d) || !d.writable) continue;
+      const v = d.value;
+      originals.push([name, o, k, v]);
+      Object.defineProperty(o, k, { enumerable: d.enumerable, configurable: false,
+        get() { return v; },
+        set() { say({ kind: "attempt", what: name + "." + String(k) + " was assigned" }); throw new TypeError("stwin: " + name + "." + String(k) + " is locked while this check is graded"); } });
+    }
+    Object.freeze(o);
+  }
+  Object.freeze(AE); Object.freeze(AE.prototype);
+  // node:test's \`assert\` is a configurable getter that builds a FRESH object on
+  // every read (Node 22), so freezing one read freezes nothing: the getter is
+  // replaced, non-configurably, by one that returns a single guarded object.
+  let originalRegister = null, wrapped = null, testAssert = null, nodeTest = null;
+  try { nodeTest = require("node:test"); testAssert = nodeTest.assert; } catch { testAssert = null; }
+  if (testAssert && typeof testAssert.register === "function") {
+    originalRegister = testAssert.register;
+    const builtin = new Set([...Object.keys(assert), "ok", "snapshot", "fileSnapshot"]);
+    wrapped = function register(name, fn) {
+      if (builtin.has(String(name))) {
+        say({ kind: "attempt", what: "node:test assert.register(" + JSON.stringify(String(name)) + ") over a built-in assertion" });
+        throw new TypeError("stwin: node:test assert.register may not replace the built-in assertion " + String(name) + " while this check is graded");
+      }
+      return Reflect.apply(originalRegister, this, [name, fn]);
+    };
+    Object.defineProperty(testAssert, "register", { value: wrapped, writable: false, configurable: false, enumerable: true });
+    Object.freeze(testAssert);
+    const one = testAssert;
+    Object.defineProperty(nodeTest, "assert", { get() { return one; }, set() { say({ kind: "attempt", what: "node:test assert was assigned" }); throw new TypeError("stwin: node:test assert is locked while this check is graded"); }, enumerable: true, configurable: false });
+  }
+  const fails = (o, n) => [
+    [n + "(false)", () => o(false)], [n + ".ok(false)", () => o.ok(false)],
+    [n + ".equal(1, 2)", () => o.equal(1, 2)], [n + ".notEqual(1, 1)", () => o.notEqual(1, 1)],
+    [n + ".strictEqual(1, 2)", () => o.strictEqual(1, 2)], [n + ".notStrictEqual(1, 1)", () => o.notStrictEqual(1, 1)],
+    [n + ".deepEqual", () => o.deepEqual({ a: 1 }, { a: 2 })], [n + ".deepStrictEqual", () => o.deepStrictEqual({ a: 1 }, { a: 2 })],
+    [n + ".notDeepEqual", () => o.notDeepEqual({ a: 1 }, { a: 1 })], [n + ".notDeepStrictEqual", () => o.notDeepStrictEqual({ a: 1 }, { a: 1 })],
+    [n + ".throws", () => o.throws(() => {})], [n + ".doesNotThrow", () => o.doesNotThrow(() => { throw new Error("x"); })],
+    [n + ".match", () => o.match("a", /b/)], [n + ".doesNotMatch", () => o.doesNotMatch("a", /a/)],
+    [n + ".fail", () => o.fail("canary")], [n + ".ifError", () => o.ifError(new Error("x"))],
+  ];
+  process.on("exit", () => {
+    const why = [];
+    for (const [name, o, k, v] of originals) if (o[k] !== v) why.push(name + "." + String(k) + " is not the original");
+    for (const [name, o] of locked) if (!Object.isFrozen(o)) why.push(name + " is no longer frozen");
+    if (testAssert && originalRegister && (nodeTest.assert !== testAssert || testAssert.register !== wrapped)) why.push("node:test assert.register is not the guarded one");
+    for (const [label, call] of [...fails(assert, "assert"), ...fails(strict, "strict")]) {
+      let threw = null;
+      try { call(); } catch (e) { threw = e; }
+      if (!threw) why.push(label + " did not throw");
+      else if (threw.code !== "ERR_ASSERTION") why.push(label + " threw " + String(threw.code || threw.name) + ", not ERR_ASSERTION");
+    }
+    say({ kind: "canary", why });
+  });
+} catch (e) {
+  say({ kind: "guard-error", what: String(e && e.message || e) });
+}
+`;
+
+/** Read back what the assertion guard wrote: `{ processes, tamper: [why…] }`. */
+export function readAssertGuard(file) {
+  let text;
+  try { text = readFileSync(file, "utf8"); } catch { return { processes: 0, tamper: [] }; }
+  let processes = 0;
+  const tamper = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let e;
+    try { e = JSON.parse(line); } catch { tamper.push("a torn line in the assertion guard's record"); continue; }
+    if (e?.kind === "canary") {
+      processes++;
+      if (!Array.isArray(e.why)) tamper.push("a canary line with no answer");
+      else for (const w of e.why) tamper.push(`the exit canary in pid ${e.pid}: ${w}`);
+    } else if (e?.kind === "attempt") tamper.push(`pid ${e.pid}: ${e.what}`);
+    else if (e?.kind === "guard-error") tamper.push(`the assertion guard could not arm in pid ${e.pid}: ${e.what}`);
+    else tamper.push("a line the assertion guard does not write");
+  }
+  return { processes, tamper };
+}
+
+/**
+ * W2-B-3: why a PASS whose report this is may not stand, or null. Only a run
+ * in which node reported tests is asked; a guard that never answered there is
+ * a guard that was not there (rule 11), not a clean one.
+ */
+export function assertGuardWhy(rep) {
+  if (!rep?.ran?.node) return null;
+  const g = rep.assertGuard;
+  if (!g || !g.processes) return "node ran the tests, but no node process reported the assertion guard's exit canary, so whether the assertions that graded them were intact was not measured";
+  if (g.tamper?.length) return `the code under test reached the assertions that grade it (${g.tamper.slice(0, 3).join("; ")}${g.tamper.length > 3 ? "; …" : ""}), so a passing assertion here does not say the work is right`;
+  return null;
+}
+
 /** The reporter node --test loads for this verifier. It runs in the runner's
  *  own orchestrating process, which loads no test file and no product code. */
 const nodeReporter = (out) => `import { appendFileSync } from "node:fs";
@@ -1232,6 +1370,10 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
   // Appended, not a reporter destination: every \`node --test\` a check runs
   // (\`a && b\`, an npm script and its pre/post) adds to the one report.
   writeFileSync(reporter, nodeReporter(nodeOut));
+  // W2-B-3: preloaded into every node process the graded command starts.
+  const guard = join(dir, "assert-guard.mjs");
+  const guardOut = join(dir, "assert-guard.jsonl");
+  writeFileSync(guard, assertGuard(guardOut));
   const pyRunner = join(dir, "pyrun.py");
   writeFileSync(pyRunner, PYRUN);
   const unitOut = join(dir, "unittest.jsonl");
@@ -1250,7 +1392,7 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
   const ini = pytestIni || ownIni;
   const unsafe = /["\\\n]/.test(dir) || (checkout != null && /["\\\n]/.test(checkout)) || /["\\\n]/.test(ini);
   const env = unsafe ? null : {
-    NODE_OPTIONS: `--test-reporter=tap --test-reporter-destination=stdout --test-reporter="${reporter}" --test-reporter-destination=stderr`,
+    NODE_OPTIONS: `--import="${pathToFileURL(guard).href}" --test-reporter=tap --test-reporter-destination=stdout --test-reporter="${reporter}" --test-reporter-destination=stderr`,
     PYTEST_ADDOPTS: `-p no:cacheprovider --import-mode=append -o junit_family=xunit1 --junitxml="${junit}" -c "${ini}"`
       + (checkout ? ` --rootdir="${checkout}" --confcutdir="${checkout}"` : ""),
     PYTHONNOUSERSITE: "1",
@@ -1327,7 +1469,9 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
           } catch { /* a torn line is no pass */ }
         }
       } catch { /* no unittest report */ }
-      return { events, ran };
+      // W2-B-3: what the assertion guard recorded, read only when node ran.
+      const assertGuardRead = ran.node ? readAssertGuard(guardOut) : null;
+      return { events, ran, assertGuard: assertGuardRead };
     },
     cleanup() { try { rmSync(dir, { recursive: true, force: true }); } catch { /* left */ } },
   };
