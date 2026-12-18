@@ -45,12 +45,22 @@ function passwdEntry(names) {
   return null;
 }
 
-export function unprivileged() {
-  if (cached) return cached;
-  if (typeof process.getuid !== "function") return (cached = { refused: "this platform has no uids (process.getuid is absent)" });
-  if (process.getuid() !== 0) return (cached = { already: true });
-  const who = passwdEntry(["nobody", "nfsnobody"]);
-  if (!who) return (cached = { refused: "running as root, and /etc/passwd names no unprivileged 'nobody' user to run the permission-dependent part as" });
+const DEFAULT_USERS = ["nobody", "nfsnobody"];
+
+/** `users`: the passwd names to try, in order (for this helper's own test; callers omit it). */
+export function unprivileged({ users = DEFAULT_USERS } = {}) {
+  const memo = users === DEFAULT_USERS;
+  if (memo && cached) return cached;
+  const r = measure(users);
+  if (memo) cached = r;
+  return r;
+}
+
+function measure(users) {
+  if (typeof process.getuid !== "function") return { refused: "this platform has no uids (process.getuid is absent)" };
+  if (process.getuid() !== 0) return { already: true };
+  const who = passwdEntry(users);
+  if (!who) return { refused: `running as root, and /etc/passwd names none of ${users.join(", ")} to run the permission-dependent part as` };
   const dir = mkdtempSync(join(tmpdir(), "stwin-unprivileged-probe-"));
   try {
     chmodSync(dir, 0o755);
@@ -65,13 +75,13 @@ export function unprivileged() {
     let seen = null;
     try { seen = JSON.parse(String(r.stdout).trim()); } catch { /* not started */ }
     if (r.error || !seen) {
-      return (cached = { refused: `running as root, and a child as ${who.name} (uid ${who.uid}) did not run: ${r.error?.message || `exit ${r.status}, ${String(r.stderr).trim().slice(0, 300)}`}` });
+      return { refused: `running as root, and a child as ${who.name} (uid ${who.uid}) did not run: ${r.error?.message || `exit ${r.status}, ${String(r.stderr).trim().slice(0, 300)}`}` };
     }
-    if (seen.uid !== who.uid) return (cached = { refused: `running as root, and a child spawned as uid ${who.uid} reported uid ${seen.uid}` });
+    if (seen.uid !== who.uid) return { refused: `running as root, and a child spawned as uid ${who.uid} reported uid ${seen.uid}` };
     if (seen.code !== "EACCES") {
-      return (cached = { refused: `running as root, and a child as ${who.name} (uid ${who.uid}) was not refused a 0000 file (got ${seen.code}) — permissions do not hold for it either` });
+      return { refused: `running as root, and a child as ${who.name} (uid ${who.uid}) was not refused a 0000 file (got ${seen.code}) — permissions do not hold for it either` };
     }
-    return (cached = { ...who });
+    return { ...who };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -135,8 +145,10 @@ export function runArmsAs(who, fileUrl, arms, { extraArgs = [], env: extraEnv = 
     assert.equal(out.error, undefined, `HARNESS: the nested node --test did not start as ${who.name}: ${out.error?.message}`);
     for (const name of arms) {
       const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      assert.match(out.stdout, new RegExp(`^\\s*(?:not )?ok \\d+ - ${esc}$`, "m"),
+      assert.match(out.stdout, new RegExp(`^\\s*(?:not )?ok \\d+ - ${esc}(?: # SKIP.*)?$`, "m"),
         `HARNESS, not a product failure — the nested run as ${who.name} never reached "${name}":\n${tail}`);
+      assert.doesNotMatch(out.stdout, new RegExp(`^\\s*ok \\d+ - ${esc} # SKIP`, "m"),
+        `as ${who.name} (uid ${who.uid}): "${name}" SKIPPED in the child — a skip is not a measurement:\n${tail}`);
       assert.match(out.stdout, new RegExp(`^\\s*ok \\d+ - ${esc}$`, "m"), `as ${who.name} (uid ${who.uid}): "${name}" failed:\n${tail}`);
     }
     assert.equal(out.status, 0, tail);
