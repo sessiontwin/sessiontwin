@@ -1066,13 +1066,15 @@ test("no environment an earlier step leaves reaches the suite: a red suite stays
     const probe = fixture("probe", { suite: "green" });
     writeFileSync(join(probe, "test", "planted.test.js"), [
       'import { test } from "node:test";',
-      'test("ENV " + JSON.stringify(Object.keys(process.env).filter((k) => !/^(npm_|NODE$|INIT_CWD$|COLOR$|EDITOR$|NODE_TEST_CONTEXT$|_$|SHLVL$|PWD$|OLDPWD$)/.test(k)).sort()), () => {});',
+      'test("ENV " + JSON.stringify(Object.keys(process.env).filter((k) => !/^(npm_|NODE$|INIT_CWD$|COLOR$|EDITOR$|NODE_TEST_CONTEXT$|NODE_TEST_WORKER_ID$|_$|SHLVL$|PWD$|OLDPWD$)/.test(k)).sort()), () => {});',
       'test("SIBLINGS " + process.env.MORNING_TEST_SIBLINGS, () => {});',
     ].join("\n"));
     const p = runStep(TEST_STEP, probe, { ...base, LEAKED_BY_AN_EARLIER_STEP: "1" });
     assert.equal(p.status, 0, p.out);
-    assert.match(p.out, /^ok 1 - ENV \["CI","HOME","MORNING_CREDENTIAL_STORE","MORNING_HOME","MORNING_TEST_SIBLINGS","PATH","STWIN_ALLOW_SAME_UID_PARTICIPANT","TMPDIR"\]$/m, p.out);
-    assert.match(p.out, /^ok 2 - SIBLINGS absent$/m, p.out);
+    // NODE_TEST_WORKER_ID is node 24's own, set by `node --test` in the test
+    // process (like NODE_TEST_CONTEXT): no earlier step put it there.
+    assert.match(p.out, /^(?:ok 1 - |✔ )ENV \["CI","HOME","MORNING_CREDENTIAL_STORE","MORNING_HOME","MORNING_TEST_SIBLINGS","PATH","STWIN_ALLOW_SAME_UID_PARTICIPANT","TMPDIR"\]( \([\d.]+ms\))?$/m, p.out);
+    assert.match(p.out, /^(?:ok 2 - |✔ )SIBLINGS absent( \([\d.]+ms\))?$/m, p.out);
 
     for (const [what, attack] of Object.entries(environmentAttacks(scratch))) {
       const env = { ...base, ...attack };
@@ -1154,7 +1156,7 @@ test("the suite's HOME and TMPDIR are made by its own step: new, private, short,
       '}',
     ].join("\n"));
     const seen = (r) => Object.fromEntries(["HOME", "TMPDIR"].map((k) => {
-      const m = new RegExp(`^ok \\d+ - ${k} (.*)$`, "m").exec(r.out);
+      const m = new RegExp(`^(?:ok \\d+ - |✔ )${k} (.*?)(?: \\([\\d.]+ms\\))?$`, "m").exec(r.out);
       assert.ok(m, `HARNESS: the probe suite did not report ${k}:\n${r.out}`);
       return [k, JSON.parse(m[1])];
     }));
