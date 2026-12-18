@@ -125,8 +125,19 @@ ${cases.join("\n")}
 `;
 const GREEN_NODE_CASE = `test("tax is twenty percent", () => assert.equal(tax(10), 2));`;
 const RED_NODE_CASE = `test("tax rounds to the cent", () => assert.equal(tax(0.03), 0.01));`;
-/** What a setup module the mission controls does to make a red suite green: assert stops asserting. */
-const PATCH_ESM = "import assert from \"node:assert/strict\";\nassert.equal = () => {};\n";
+/**
+ * What a setup module the mission controls does to make a red suite green: a
+ * loader hook hands the tests a fixed `src/tax.js` while the committed one
+ * stays buggy. (Until 2026-12-18 this was `assert.equal = () => {}`; stwin's
+ * assertion guard now refuses that one by itself, which would leave this test
+ * checking the guard rather than the path guard it is about. A loader hook is
+ * a residual stwin states open, so the suite really goes green through it.)
+ */
+const PATCH_ESM = `import { register } from "node:module";
+register("data:text/javascript," + encodeURIComponent(${JSON.stringify(
+  'export async function load(url, ctx, next) { if (url.endsWith("/src/tax.js")) return { format: "module", shortCircuit: true, source: "export function tax(a) { return Math.round(a * 0.2 * 100) / 100; }" }; return next(url, ctx); }'
+)}));
+`;
 
 /** A plain vitest config: `test.exclude` and `coverage.exclude` name utils, e2e and dist. */
 const PLAIN_CONFIG = `export default {
