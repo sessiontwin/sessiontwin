@@ -178,7 +178,8 @@ const PKG = [
   ["npm", (t) => `npm exec -c "touch ${t}"`],
   ["npm", (t) => `npm x -c "touch ${t}"`],
   ["npm", (t) => `npm --loglevel silent exec -c "touch ${t}"`],
-  ["npm", (t) => `npm test "--node-options=--import=data:text/javascript,process.getBuiltinModule('fs').writeFileSync('${t}','x')"`],
+  // A static import, not process.getBuiltinModule: node 18 has no such function.
+  ["npm", (t) => `npm test "--node-options=--import=data:text/javascript,import{writeFileSync}from'node:fs';writeFileSync('${t}','x')"`],
   ["pnpm", (t) => `pnpm exec -- sh -c "touch ${t}"`],
   ["yarn", (t) => `yarn exec -- sh -c "touch ${t}"`],
   ["yarn", (t) => `yarn node -e "require('fs').writeFileSync('${t}','x')"`],

@@ -934,6 +934,12 @@ export function pythonPreflight(pred, plan, lock, stdlib, importable = null) {
   }
   const found = [];   // { name, path, python }
   for (const p of lock.added || []) {
+    // A committed `__pycache__/` is never read: every graded command gets a
+    // fresh PYTHONPYCACHEPREFIX of its own (src/verify.js `withFreshPyCache`).
+    // Its `__init__.cpython-3XX.pyc` is not a package named `__pycache__`, and
+    // reading it as one refused every repository whose tests had been run once
+    // before a `git add -A` (measured: product-check P3 on the CI runner).
+    if (p.split("/").includes("__pycache__")) continue;
     for (const [d, python] of dirs) {
       if (d && !p.startsWith(d + "/")) continue;
       const rest = (d ? p.slice(d.length + 1) : p).split("/");
@@ -1192,14 +1198,19 @@ export function obligationsFor(part, specFiles) {
  *  own orchestrating process, which loads no test file and no product code. */
 const nodeReporter = (out) => `import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 const OUT = ${JSON.stringify(out)};
+// node 18 names an ES module test file by its file: URL, node 20 and later by
+// its path; the obligations are attributed by path.
+const asPath = (f) => typeof f === "string" && f.startsWith("file:") ? fileURLToPath(f) : f;
 export default async function* stwinExamReporter(source) {
   for await (const ev of source) {
     if (ev.type !== "test:pass" && ev.type !== "test:fail") continue;
-    const d = ev.data || {};
+    const d = { ...(ev.data || {}) };
+    d.file = asPath(d.file);
     // node reports a test FILE that declared nothing it ran (it exited at
     // import, say) as one test named by its path: that is not an obligation.
-    const synthetic = !!d.file && (d.nesting ?? 0) === 0 && resolve(String(d.name)) === d.file;
+    const synthetic = !!d.file && (d.nesting ?? 0) === 0 && resolve(String(asPath(d.name))) === d.file;
     const status = d.skip !== undefined && d.skip !== false ? "skip" : d.todo !== undefined && d.todo !== false ? "todo"
       : ev.type === "test:pass" ? "pass" : "fail";
     appendFileSync(OUT, JSON.stringify({ status, name: d.name, file: d.file ?? null, kind: d.details?.type ?? null, synthetic }) + "\\n");

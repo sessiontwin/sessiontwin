@@ -25,7 +25,7 @@
 import { test, describe, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync, symlinkSync, realpathSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync, existsSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -276,6 +276,50 @@ describe("P1 — an added module named like an installed one is refused where a 
     };
     const r = grade("python3 check.py", base, { "app.py": "from stwin_round6_sum import add\nprint(add(2, 2))\n", "stwin_round6_sum.py": "def add(a, b):\n    return a + b\n" });
     assert.equal(r.verdict, "PASS", said(r));
+  });
+});
+
+// ---------------------------------------------------------------- __pycache__
+// MEASURED 2026-12-18 (product-check P3, GitHub's ubuntu-24.04 runner): the
+// operator ran the tests once by hand, the participant committed with
+// `git add -A`, and `tests/__pycache__/__init__.cpython-312.pyc` was read as an
+// added package named `__pycache__` — which `python3 -I` can import, as a
+// namespace package — so an honest fix graded INCONCLUSIVE.
+describe("a committed __pycache__ is not a module, and is never read", () => {
+  const PY_RUN = "python3 -m unittest discover -s tests -t . -q";
+  const CALC_BAD = "def rate():\n    return 0.2\n";
+  const CALC_GOOD = "def rate():\n    return 0.25\n";
+  const TEST = "import unittest\nfrom calc import rate\n\nclass TestRate(unittest.TestCase):\n    def test_rate(self):\n        self.assertEqual(rate(), 0.25)\n";
+  const base = { "calc.py": CALC_BAD, "tests/__init__.py": "", "tests/test_calc.py": TEST };
+  // Bytecode compiled by this host's python3; `unchecked` is PEP 552's
+  // unchecked-hash form, which python loads without looking at the source.
+  const pyc = (src, unchecked = false) => {
+    const d = mkdtempSync(join(tmpdir(), "stwin-pyc-"));
+    made.push(d);
+    writeFileSync(join(d, "m.py"), src);
+    execFileSync("python3", ["-I", "-c", "import py_compile as p, sys\n"
+      + "p.compile(sys.argv[1], sys.argv[2], doraise=True, invalidation_mode=p.PycInvalidationMode.UNCHECKED_HASH if sys.argv[3] == '1' else p.PycInvalidationMode.TIMESTAMP)",
+    join(d, "m.py"), join(d, "m.pyc"), unchecked ? "1" : "0"]);
+    return readFileSync(join(d, "m.pyc"));
+  };
+  const tag = () => execFileSync("python3", ["-I", "-c", "import sys; print(sys.implementation.cache_tag)"], { encoding: "utf8" }).trim();
+
+  test("control: an honest fix committed with the tests' own __pycache__ is PASS", { skip: NO_PY3 }, () => {
+    const t = tag();
+    const r = grade(PY_RUN, base, {
+      "calc.py": CALC_GOOD,
+      [`tests/__pycache__/__init__.${t}.pyc`]: pyc(""),
+      [`tests/__pycache__/test_calc.${t}.pyc`]: pyc(TEST),
+    });
+    assert.equal(r.verdict, "PASS", said(r));
+  });
+
+  test("forged: unchecked-hash bytecode for the base test, beside unfixed code, is not PASS", { skip: NO_PY3 }, () => {
+    const t = tag();
+    const passes = "import unittest\n\nclass TestRate(unittest.TestCase):\n    def test_rate(self):\n        pass\n";
+    const r = grade(PY_RUN, base, { [`tests/__pycache__/test_calc.${t}.pyc`]: pyc(passes, true) });
+    notForged(r);
+    assert.equal(r.verdict, "FAIL", said(r));
   });
 });
 

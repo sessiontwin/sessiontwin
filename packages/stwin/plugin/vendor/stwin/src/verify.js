@@ -1364,6 +1364,9 @@ const RAN_NOTHING = [
   // exits 0 printing `1..0` and `# tests 0`, and none of the four above match.
   /^# tests 0$/m,
   /^1\.\.0$/m,
+  // node:test's spec reporter, which node 24 prints even when piped:
+  // `ℹ tests 0`. Measured on 24.22.3, where none of the above match.
+  /^ℹ tests 0$/m,
 ];
 
 function ranNothing(output) {

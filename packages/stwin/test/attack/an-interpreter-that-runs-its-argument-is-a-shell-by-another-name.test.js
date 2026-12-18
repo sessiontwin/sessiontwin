@@ -171,12 +171,17 @@ describe("the broker's call site: capability.json", () => {
 // guard but the original one: `sh` was refused, `timeout 5 sh -c` was not.
 const ONE_LINE = join(DIR, "one-line.txt");
 writeFileSync(ONE_LINE, "x\n");
+// pdb stops at a script's first line to run its `-c` commands. Python 3.12's
+// pdb never stops in an empty script (/dev/null): it restarts it forever and
+// the control never runs. 3.13 stops at <module>; one line suits both.
+const ONE_PY = join(DIR, "one-line.py");
+writeFileSync(ONE_PY, "x = 1\n");
 const GNU_SED = spawnSync("sed", ["--version"], { stdio: "ignore" }).status === 0;
 const STILL = [
   ["python3", (t) => `python3 -Ximporttime -c "open('${t}','w')"`],
   ["python3", (t) => `python3 "-cimport os;open('${t}','w')"`],
   ["python3", (t) => `python3 -m timeit -n1 -r1 "open('${t}','w')"`],
-  ["python3", (t) => `python3 -m pdb -c "!open('${t}','w')" -c q /dev/null`],
+  ["python3", (t) => `python3 -m pdb -c "!open('${t}','w')" -c q ${ONE_PY}`],
   ["perl", (t) => `perl "-Mstrict;open(F,'>${t}');" /dev/null`],
   // `-F` text is pasted into `split(…)` — closing it runs code (REVIEW 2, 2026-11-13).
   ["perl", (t) => `perl "-F/x/);open(F,'>${t}');split(/x/" /dev/null ${ONE_LINE}`],

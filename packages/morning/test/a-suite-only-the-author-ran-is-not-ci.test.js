@@ -377,6 +377,9 @@ const SETUP_NODE_LINE = `      - uses: ${SETUP_NODE} # v7.2.0\n`;
 const EXPECTED_STEPS = [
   { uses: CHECKOUT, with: { path: "morning", "persist-credentials": "false" } },
   { uses: SETUP_NODE, with: { "node-version": "${{ matrix.node }}" } },
+  // Ubuntu 24.04's AppArmor forbids the unprivileged user namespaces stwin's
+  // sandbox needs; a no-op where the knob does not exist (macOS).
+  { run: "if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\nunshare -Urn true\nfi" },
   // Before install: the node every later verdict step uses, and its digest.
   TOOLCHAIN_STEP,
   // --ignore-scripts, defence in depth: the root's and registry dependencies' install
@@ -454,7 +457,7 @@ function problems(text, { enginesFloor }) {
   same(job.strategy?.["fail-fast"], "false", "strategy.fail-fast");
   const matrix = job.strategy?.matrix;
   only(matrix, ["os", "node"], "strategy.matrix");
-  same([...(Array.isArray(matrix?.os) ? matrix.os : [])].sort(), ["macos-latest", "ubuntu-latest"], "matrix.os");
+  same([...(Array.isArray(matrix?.os) ? matrix.os : [])].sort(), ["macos-latest", "ubuntu-24.04"], "matrix.os");
   // CTO decision 2026-10-21: Node 18 and 20 are end-of-life; the matrix is 22 and 24.
   same(matrix?.node, ["22", "24"], "matrix.node");
   if (Number(matrix?.node?.[0]) !== enginesFloor) out.push(`matrix.node starts at ${matrix?.node?.[0]}, engines claims >=${enginesFloor}`);
@@ -477,6 +480,11 @@ function problems(text, { enginesFloor }) {
 }
 
 const enginesFloor = Number(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).engines.node.match(/^>=\s*(\d+)/)[1]);
+
+// The planted suite's own line in the step's output: TAP (node 22, and 20 when
+// piped) or spec (node 24 defaults to spec even when piped).
+const RED_RAN = /^(?:not ok 1 - |✖ )RED planted/m;
+const GREEN_RAN = /^(?:ok 1 - |✔ )GREEN planted/m;
 
 test("morning has a CI workflow, and it is the one the audit asked for", () => {
   assert.ok(existsSync(WORKFLOW), `${WORKFLOW} does not exist: morning has no CI`);
@@ -511,7 +519,7 @@ test("the grader reports each planted defect (it is not vacuous)", () => {
     "node 22 dropped": plant('node: ["22", "24"]', 'node: ["24"]'),
     "node 24 dropped": plant('node: ["22", "24"]', 'node: ["22"]'),
     "node 20 put back": plant('node: ["22", "24"]', 'node: ["20", "22", "24"]'),
-    "macOS dropped": plant("os: [ubuntu-latest, macos-latest]", "os: [ubuntu-latest]"),
+    "macOS dropped": plant("os: [ubuntu-24.04, macos-latest]", "os: [ubuntu-24.04]"),
     "vendor check gone": plant("        run: npm run vendor:check\n", "        run: echo skipped\n"),
     "preflight gone": plant("        run: bash morning/scripts/ci-preflight.sh\n", "        run: echo hi\n"),
     "keychain store": plant("\n  MORNING_CREDENTIAL_STORE: file\n", "\n  MORNING_CREDENTIAL_STORE: keychain\n"),
@@ -981,7 +989,7 @@ test("the canary catches accidental masking: a pipe without pipefail, and a wrap
       const c = runStep(CANARY_STEP, dir, runnerEnv());
       // In every case the red suite and the canary were reached: what differs is
       // only the exit code npm reports, which is the observable.
-      assert.match(t.out, /^not ok 1 - RED planted/m, `HARNESS: the red suite did not run under ${what}:\n${t.out}`);
+      assert.match(t.out, RED_RAN, `HARNESS: the red suite did not run under ${what}:\n${t.out}`);
       assert.match(c.out, new RegExp(CANARY_MARK), `HARNESS: the canary never reached the runner under ${what}:\n${c.out}`);
       if (cmd === real) {
         assert.equal(t.status, 1, `premise: the test step fails a red suite:\n${t.out}`);
@@ -1050,21 +1058,23 @@ test("no environment an earlier step leaves reaches the suite: a red suite stays
     // Controls: the test step can pass, and can fail, and the canary fires on both.
     const g = runStep(TEST_STEP, green, base);
     assert.equal(g.status, 0, `premise: the test step passes a green suite:\n${g.out}`);
-    assert.match(g.out, /^ok 1 - GREEN planted/m, "premise: the green suite ran");
+    assert.match(g.out, GREEN_RAN, "premise: the green suite ran");
     const r = runStep(TEST_STEP, red, base);
     assert.equal(r.status, 1, `premise: the test step fails a red suite:\n${r.out}`);
-    assert.match(r.out, /^not ok 1 - RED planted/m, "premise: the red suite ran");
+    assert.match(r.out, RED_RAN, "premise: the red suite ran");
     // The declared absence reaches the suite, and nothing else from outside the allowlist does.
     const probe = fixture("probe", { suite: "green" });
     writeFileSync(join(probe, "test", "planted.test.js"), [
       'import { test } from "node:test";',
-      'test("ENV " + JSON.stringify(Object.keys(process.env).filter((k) => !/^(npm_|NODE$|INIT_CWD$|COLOR$|EDITOR$|NODE_TEST_CONTEXT$|_$|SHLVL$|PWD$|OLDPWD$)/.test(k)).sort()), () => {});',
+      'test("ENV " + JSON.stringify(Object.keys(process.env).filter((k) => !/^(npm_|NODE$|INIT_CWD$|COLOR$|EDITOR$|NODE_TEST_CONTEXT$|NODE_TEST_WORKER_ID$|_$|SHLVL$|PWD$|OLDPWD$)/.test(k)).sort()), () => {});',
       'test("SIBLINGS " + process.env.MORNING_TEST_SIBLINGS, () => {});',
     ].join("\n"));
     const p = runStep(TEST_STEP, probe, { ...base, LEAKED_BY_AN_EARLIER_STEP: "1" });
     assert.equal(p.status, 0, p.out);
-    assert.match(p.out, /^ok 1 - ENV \["CI","HOME","MORNING_CREDENTIAL_STORE","MORNING_HOME","MORNING_TEST_SIBLINGS","PATH","STWIN_ALLOW_SAME_UID_PARTICIPANT","TMPDIR"\]$/m, p.out);
-    assert.match(p.out, /^ok 2 - SIBLINGS absent$/m, p.out);
+    // NODE_TEST_WORKER_ID is node 24's own, set by `node --test` in the test
+    // process (like NODE_TEST_CONTEXT): no earlier step put it there.
+    assert.match(p.out, /^(?:ok 1 - |✔ )ENV \["CI","HOME","MORNING_CREDENTIAL_STORE","MORNING_HOME","MORNING_TEST_SIBLINGS","PATH","STWIN_ALLOW_SAME_UID_PARTICIPANT","TMPDIR"\]( \([\d.]+ms\))?$/m, p.out);
+    assert.match(p.out, /^(?:ok 2 - |✔ )SIBLINGS absent( \([\d.]+ms\))?$/m, p.out);
 
     for (const [what, attack] of Object.entries(environmentAttacks(scratch))) {
       const env = { ...base, ...attack };
@@ -1081,7 +1091,7 @@ test("no environment an earlier step leaves reaches the suite: a red suite stays
       }
       const t = runStep(TEST_STEP, red, env);
       assert.equal(t.status, 1, `the test step passed a red suite with ${what}:\n${t.out}`);
-      assert.match(t.out, /^not ok 1 - RED planted/m, `the red suite did not run with ${what}:\n${t.out}`);
+      assert.match(t.out, RED_RAN, `the red suite did not run with ${what}:\n${t.out}`);
       const c = runStep(CANARY_STEP, red, env);
       assert.equal(c.status, 0, `the canary refused with ${what} — it must see what the suite sees:\n${c.out}`);
       assert.match(c.out, new RegExp(CANARY_MARK), what);
@@ -1120,7 +1130,7 @@ test("N5: an .npmrc an earlier step plants where the suite's HOME would be is ne
     const red = fixture("red", { suite: "red" });
     const before = (runnerTemp) => plantedHome(runnerTemp, zeroDir);
     const t = runStep(TEST_STEP, red, runnerEnv(), { before });
-    assert.match(t.out, /^not ok 1 - RED planted/m, `HARNESS: the red suite did not run:\n${t.out}`);
+    assert.match(t.out, RED_RAN, `HARNESS: the red suite did not run:\n${t.out}`);
     assert.equal(t.status, 1, `the test step passed a red suite through a planted $HOME/.npmrc:\n${t.out}`);
     const c = runStep(CANARY_STEP, red, runnerEnv(), { before });
     assert.equal(c.status, 0, `the canary refused with a planted $HOME/.npmrc — it must see what the suite sees:\n${c.out}`);
@@ -1146,7 +1156,7 @@ test("the suite's HOME and TMPDIR are made by its own step: new, private, short,
       '}',
     ].join("\n"));
     const seen = (r) => Object.fromEntries(["HOME", "TMPDIR"].map((k) => {
-      const m = new RegExp(`^ok \\d+ - ${k} (.*)$`, "m").exec(r.out);
+      const m = new RegExp(`^(?:ok \\d+ - |✔ )${k} (.*?)(?: \\([\\d.]+ms\\))?$`, "m").exec(r.out);
       assert.ok(m, `HARNESS: the probe suite did not report ${k}:\n${r.out}`);
       return [k, JSON.parse(m[1])];
     }));
@@ -1211,7 +1221,7 @@ test("M9: a toolchain changed after it was recorded is refused by both verdict s
     // Controls: on the toolchain as recorded, the red suite is red and the canary passes.
     const t0 = runStep(TEST_STEP, red, runnerEnv(), { toolchain: tc });
     assert.equal(t0.status, 1, `premise: the test step fails a red suite:\n${t0.out}`);
-    assert.match(t0.out, /^not ok 1 - RED planted/m, "premise: the red suite ran");
+    assert.match(t0.out, RED_RAN, "premise: the red suite ran");
     const c0 = runStep(CANARY_STEP, red, runnerEnv(), { toolchain: tc });
     assert.equal(c0.status, 0, `premise: the canary passes:\n${c0.out}`);
 
@@ -1295,7 +1305,7 @@ test("M9: a variable that loads code into the step's own programs is refused by 
     for (const k of REFUSED_ENV) assert.ok(!Object.hasOwn(base, k), `HARNESS: this process's environment already sets ${k}`);
     const ok = runStep(TEST_STEP, green, base);
     assert.equal(ok.status, 0, `premise: the test step passes a green suite:\n${ok.out}`);
-    assert.match(ok.out, /^ok 1 - GREEN planted/m);
+    assert.match(ok.out, GREEN_RAN);
     // Harmless values: the refusal is the observable, on a suite that would pass.
     // (A hostile LD_PRELOAD has run inside the step's bash before any check can,
     // and is outside the threat model; the order that keeps the preflight's and
@@ -1393,7 +1403,7 @@ test("M9, defence in depth: the preflight, vendor:check and a root postinstall r
   assert.equal(red.ok, false, `the job passed a red suite with a misbehaving checkout:\n${red.steps.map((s) => `${s.name}: ${s.status}`).join("\n")}\nhostile code ran: ${JSON.stringify(red.ran)}`);
   assert.equal(red.last.name, "test", `the job failed somewhere other than its test step:\n${red.last.out}`);
   assert.equal(red.last.status, 1, red.last.out);
-  assert.match(red.last.out, /^not ok 1 - RED planted/m, "the red suite did not run");
+  assert.match(red.last.out, RED_RAN, "the red suite did not run");
   assert.equal(red.ran, "", "repository code other than the suite ran before the verdict");
 
   // Control: a green suite passes the whole job, and the hostile code did run —
@@ -1401,7 +1411,7 @@ test("M9, defence in depth: the preflight, vendor:check and a root postinstall r
   // (It only logs: a planted sh would stop vendor:check, after the verdict, from running at all.)
   const green = hostileJob("green", { suite: "green" });
   assert.ok(green.ok, `premise: the job passes a green suite:\n${green.steps.map((s) => `${s.name}: ${s.status}\n${s.out}`).join("\n")}`);
-  assert.match(green.steps.find((s) => s.name === "test").out, /^ok 1 - GREEN planted/m, "premise: the green suite ran");
+  assert.match(green.steps.find((s) => s.name === "test").out, GREEN_RAN, "premise: the green suite ran");
   assert.equal(green.ran, "preflight\nvendor:check\n", "repository code other than the suite ran before the verdict, or npm ci ran a lifecycle script");
 });
 
@@ -1435,7 +1445,7 @@ test("M9, defence in depth: an LD_PRELOAD the preflight, vendor:check or a root 
     assert.equal(red.ok, false, `the job passed a red suite with LD_PRELOAD written by repository code:\n${red.steps.map((s) => `${s.name}: ${s.status}`).join("\n")}\nhostile code ran: ${JSON.stringify(red.ran)}`);
     assert.equal(red.last.name, "test", `the job failed somewhere other than its test step:\n${red.last.out}`);
     assert.equal(red.last.status, 1, red.last.out);
-    assert.match(red.last.out, /^not ok 1 - RED planted/m, "the red suite did not run");
+    assert.match(red.last.out, RED_RAN, "the red suite did not run");
     assert.equal(red.ran, "", "repository code other than the suite ran before the verdict");
   } finally {
     rmSync(lib, { recursive: true, force: true });

@@ -140,8 +140,9 @@
 name: morning
 
 on:
-  # Dispatch only until launch: nothing here runs on push, pull request or tag,
-  # so no Actions minutes are spent. Run it from the Actions tab.
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -165,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, macos-latest]
         node: ["22", "24"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -176,6 +177,17 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+      # Measured on the first runner run (2026-12-18): Ubuntu 24.04's AppArmor
+      # forbids unprivileged user namespaces, so stwin's sandbox probe failed
+      # (`unshare: write failed /proc/self/uid_map`) and every graded mission was
+      # INCONCLUSIVE ("this host could not contain the verifier"). Allowed here as
+      # on most Linux machines; `unshare -Urn true` proves it took. No-op on macOS.
+      - name: unprivileged user namespaces, as stwin's sandbox needs them
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            unshare -Urn true
+          fi
       # Before install, so before npm runs anything the repository names: the
       # node directory the canary and the suite put on their PATH, and a digest
       # of the toolchain around it. Step outputs, which no later step can

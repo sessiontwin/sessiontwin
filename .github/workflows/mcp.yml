@@ -20,8 +20,12 @@
 name: mcp
 
 on:
-  # Dispatch only until launch: nothing here runs on push, pull request or tag,
-  # so no Actions minutes are spent. Run it from the Actions tab.
+  # Launched (the repository is public, so Actions minutes are free): every
+  # push to main and every pull request runs this, and it can still be run
+  # from the Actions tab.
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -33,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         node: ["20", "22"]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -42,4 +46,9 @@ jobs:
       # The suite imports mcp/src, which imports express, hono, jose and the
       # MCP SDK — mcp's own lockfile, not the root's.
       - run: npm ci --prefix mcp
+      # Measured on the first runner run (2026-12-18): the suite's morning-link
+      # tests import packages/morning/lib/cloud.js, which imports `stwin` from
+      # morning's own install (its vendored tarball). Without this step they
+      # fail with "Cannot find package 'stwin'".
+      - run: npm ci --prefix packages/morning --ignore-scripts --no-audit --no-fund
       - run: npm run test:mcp
