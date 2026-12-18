@@ -32,6 +32,7 @@ import {
   readSessionRecord, validSessionRecord, writeSessionRecord, SESSION_RECORD_KIND, NO_CHANGE_MESSAGE, RECEIPTS_REL,
   unsafeToWrite, unsafeStateFile, sessionStarted, firstNotice, mayBeTheWork, redactDeep,
 } from "../lib/gate.mjs";
+import { engineFromArgv, toGateInput, fromGateOutput, agentNames } from "../lib/engines.mjs";
 
 /** The SessionStart sources that are a person starting work, and so may record a base (R7b). */
 export const RECORDING_SOURCES = new Set(["startup", "clear"]);
@@ -78,7 +79,7 @@ function sessionStart(input, env, projectDir) {
     // work. The model can bring about a compaction, and by then it may have
     // deleted the record and the receipts; recording here would make its HEAD
     // the base. Only startup and clear (the user's /clear) record a base.
-    note = `not recording a session base on a SessionStart with source ${JSON.stringify(input.source ?? null)}: this session's start is unknown (no record for it). Stops in this session block INCONCLUSIVE; start a new Claude Code session.`;
+    note = `not recording a session base on a SessionStart with source ${JSON.stringify(input.source ?? null)}: this session's start is unknown (no record for it). Stops in this session block INCONCLUSIVE; start a new ${agentNames(env).app} session.`;
   } else if (readReceipts(repo.top).receipts.some((r) => r.event === "SessionStart" && r.session === sid)) {
     note = `not re-recording the session base: this session's start is already in ${RECEIPTS_REL} but its record is gone. Stops in this session block INCONCLUSIVE; start a new session.`;
   } else {
@@ -110,11 +111,11 @@ function sessionStart(input, env, projectDir) {
  * on the ledger, rather than on stderr only. The main session's Stop still
  * grades the whole working tree.
  */
-function subagentNotChecked(input, projectDir) {
+function subagentNotChecked(input, env, projectDir) {
   const scope = `agent:${input.agent_id || "unknown"}`;
   const why = input.agent_transcript_path
     ? `the subagent's transcript (${input.agent_transcript_path}) could not be read`
-    : "Claude Code sent no agent_transcript_path";
+    : `${agentNames(env).app} sent no agent_transcript_path`;
   const reason = `not verified: ${why}, so the gate could not tell whether this subagent changed files and checked nothing. The main session's Stop still grades the whole working tree`;
   const repo = repoOf(projectDir);
   let receipt = null; let error = repo.top ? null : repo.why;
@@ -138,7 +139,7 @@ function optedOutStop(input, env, projectDir, event) {
   if (repo.top) {
     try {
       receipt = appendReceipt(repo.top, { event, scope, session: input.session_id || null, base: null, head: repo.head || null, snapshot: null,
-        bar: null, verdict: "NOT_CHECKED", failing: [], details: [], reason: `not verified: the gate is OFF (STWIN_GATE=${env.STWIN_GATE} in the environment Claude Code was started from), so nothing was checked`, blocks: 0, gaveUp: false });
+        bar: null, verdict: "NOT_CHECKED", failing: [], details: [], reason: `not verified: the gate is OFF (STWIN_GATE=${env.STWIN_GATE} in the environment ${agentNames(env).app} was started from), so nothing was checked`, blocks: 0, gaveUp: false });
     } catch (e) { error = `the receipt could not be written (${e.code === "ESYMLINK" ? e.message : e.code || e.message})`; }
   }
   const msg = `stwin: the done gate is OFF here (STWIN_GATE=${env.STWIN_GATE}): nothing was checked, so no stop in this session is verified. ${receipt ? `Receipt #${receipt.seq}: NOT_CHECKED.` : `No receipt (${error}).`}`;
@@ -148,7 +149,7 @@ function optedOutStop(input, env, projectDir, event) {
 
 /** No session start recorded and no repository to read: the gate is off here, and says so once per session (L5-4, L7-3, L12-7). */
 function offHere(input, env, projectDir, why) {
-  const msg = `stwin: the done gate is OFF here — ${why}. Nothing was checked when Claude stopped. The gate works in a git repository with at least one commit.`;
+  const msg = `stwin: the done gate is OFF here — ${why}. Nothing was checked when ${agentNames(env).who} stopped. The gate works in a git repository with at least one commit.`;
   const say = firstNotice(env, projectDir, input.session_id, "off-here");
   return { output: say ? { systemMessage: msg } : null, note: `skip: ${why}` };
 }
@@ -170,7 +171,7 @@ async function decideRaw(input, env) {
 
   if (event === "SubagentStop") {
     const wrote = input.agent_transcript_path ? subagentWrote(input.agent_transcript_path) : null;
-    if (wrote === null) return subagentNotChecked(input, projectDir);
+    if (wrote === null) return subagentNotChecked(input, env, projectDir);
     if (!wrote) return { output: null, note: "skip: the subagent called no tool that changes files" };
   }
 
@@ -197,10 +198,10 @@ async function decideRaw(input, env) {
         fix: "This is not about your code. Put the repository back the way it was when the session started (its .git directory, a readable HEAD, the branch with its commits checked out), then stop again." }
     : unsafe
     ? { verdict: "INCONCLUSIVE", top, base: null, head: repo.head, reason: unsafe, failing: [], details: [],
-        fix: "Nothing in the code fixes this: the person must remove the link from the repository and start a new Claude Code session." }
+        fix: `Nothing in the code fixes this: the person must remove the link from the repository and start a new ${agentNames(env).app} session.` }
     : v && !v.ok
     ? { verdict: "INCONCLUSIVE", top, base: null, head: repo.head, reason: v.why, failing: [], details: [],
-        fix: "Nothing in the code fixes this. The gate cannot tell where this session started, so it cannot tell what changed or which bar to read; the person must start a new Claude Code session, whose start the gate records. Do not edit or delete the plugin's data directory or .stwin/receipts." }
+        fix: `Nothing in the code fixes this. The gate cannot tell where this session started, so it cannot tell what changed or which bar to read; the person must start a new ${agentNames(env).app} session, whose start the gate records. Do not edit or delete the plugin's data directory or .stwin/receipts.` }
     : check(projectDir, { base: v?.base ?? null, startTree: v?.startTree ?? null });
 
   if (result.verdict === "NO_CHANGE") {
@@ -222,7 +223,7 @@ async function decideRaw(input, env) {
       receipt = appendReceipt(top, { event, scope, session: input.session_id || null, base: result.base ?? null, head: result.head ?? null, snapshot: result.snapshot || null,
         bar: null, verdict: "NOT_CHECKED", failing: [], details: [], reason: `not verified: files changed, but nothing was checked, because ${result.why}`, blocks: 0, gaveUp: false });
     } catch (e) { error = `the receipt could not be written (${e.code || e.message})`; }
-    const msg = `stwin: files changed, but nothing was checked — ${result.why}. To set the bar: ask Claude to call the stwin_propose_bar tool (for example with command \`npm test\`), or put one command line in ${BAR_PATH} yourself; then commit it and start a new session.\n`
+    const msg = `stwin: files changed, but nothing was checked — ${result.why}. To set the bar: ask ${agentNames(env).who} to call the stwin_propose_bar tool (for example with command \`npm test\`), or put one command line in ${BAR_PATH} yourself; then commit it and start a new session.\n`
       + (receipt ? summarize(receipt) : `(${error})`);
     const say = firstNotice(env, top, input.session_id, "no-bar");
     return { output: say ? { systemMessage: msg } : null, note: say ? msg : `nothing checked: ${result.why}${receipt ? ` (receipt #${receipt.seq})` : ""}` };
@@ -251,7 +252,7 @@ async function decideRaw(input, env) {
     const blocks = st.blocks;
     st.blocks = 0; saveState(counter, st);
     const { receipt, error } = record({ blocks, gaveUp: true });
-    const msg = `stwin: ${result.verdict} after ${blocks} blocked stops. Letting Claude stop so this cannot loop forever. This work is NOT done.\n`
+    const msg = `stwin: ${result.verdict} after ${blocks} blocked stops. Letting ${agentNames(env).who} stop so this cannot loop forever. This work is NOT done.\n`
       + (receipt ? summarize(receipt) : `(${error}) ${result.reason}`);
     return { output: { systemMessage: msg }, note: msg };
   }
@@ -297,9 +298,17 @@ async function main() {
     process.stdout.write(JSON.stringify({ systemMessage: `stwin: unreadable hook input (${e.message}); nothing was checked and nothing is verified.` }) + "\n");
     return;
   }
-  const { output, note } = await decide(input, process.env);
+  const { engine, error } = engineFromArgv(process.argv.slice(2));
+  if (!engine) {
+    process.stderr.write(`stwin: ${error}\n`);
+    process.stdout.write(JSON.stringify({ systemMessage: `stwin: ${error}; nothing was checked and nothing is verified.` }) + "\n");
+    return;
+  }
+  const gate = toGateInput(engine, input, process.env);
+  const { output, note } = await decide(gate.input, gate.env);
   if (note) process.stderr.write(`stwin: ${String(note).replace(/^stwin:? /, "")}\n`);
-  if (output) process.stdout.write(JSON.stringify(output) + "\n");
+  const out = fromGateOutput(engine, gate.input, output);
+  if (out) process.stdout.write(JSON.stringify(out) + "\n");
 }
 
 // Node realpaths the entry module's URL but not argv[1], so both sides are
