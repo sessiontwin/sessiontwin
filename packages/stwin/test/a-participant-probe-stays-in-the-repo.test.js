@@ -36,6 +36,7 @@ import { createHash } from "node:crypto";
 import { classify } from "../src/adapters.js";
 import { effectSpecForTool } from "../hooks/lib.mjs";
 import { probe, UntrustedProbe, PARTICIPANT_NAMED } from "../src/effects.js";
+import { measuredAsUnprivileged } from "./helpers/unprivileged.js";
 
 // Two sibling temp directories: the repository, and an "operator" directory
 // outside it holding a stand-in for a credential. Created through tmpdir(),
@@ -233,7 +234,9 @@ describe("a trailing slash, a `.` or an empty segment does not carry a probe thr
     }
   });
 
-  test("an lstat error other than ENOENT is UNKNOWN, never `not present`", { skip: process.getuid?.() === 0 && "root reads a mode-000 directory" }, () => {
+  test("an lstat error other than ENOENT is UNKNOWN, never `not present`", () => {
+    // Root reads a mode-000 directory: as root this runs as an unprivileged uid (test/helpers/unprivileged.js).
+    if (measuredAsUnprivileged("an lstat error other than ENOENT is UNKNOWN, never `not present`", import.meta.url)) return;
     // A directory the runtime cannot search: lstat of a child throws EACCES.
     // Reading that as "not present" answered FAILED — "I checked, and it is not
     // there" — about a path nobody looked at.

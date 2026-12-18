@@ -24,6 +24,14 @@
  *
  * Every arm runs with a PRIVATE $TMPDIR, so "the checkout is gone" is a count of
  * this file's own directories and not of the other lanes sharing the machine.
+ *
+ * AS ROOT. Root removes a non-empty 0555 directory, so as root `git worktree
+ * remove` never fails and none of the arms reaches the code it guards: the
+ * first two pass with the fix reverted, the third cannot be set up. So as root
+ * the arms are not run in this process. They run, unchanged, in a child
+ * `node --test` of this file spawned as an unprivileged uid that was measured
+ * to be refused a 0000 file (test/helpers/unprivileged.js), and the parent
+ * requires each arm's name to come back `ok`. No such uid: HARNESS, never a pass.
  */
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -35,6 +43,15 @@ import { join } from "node:path";
 
 import { verify } from "../src/verify.js";
 import { decideSync } from "../src/verifiers/index.js";
+import { isUnprivilegedChild, runArmsAs, unprivileged } from "./helpers/unprivileged.js";
+
+const ARMS = [
+  "THE DEFECT: a graded test that leaves a read-only directory still gets its PASS, and the checkout is removed",
+  "through the registry the founder reads PASS, not 'could not be graded: EACCES'",
+  "removal made impossible: still PASS, and the leftover directory is SAID on the result, never thrown",
+];
+const WHO = unprivileged();
+isUnprivilegedChild(); // throws if the child spawned below came up as root
 
 const savedTmp = process.env.TMPDIR;
 let privateTmp = null;
@@ -84,7 +101,13 @@ const contract = { outcomes: [{ id: "t", run: "node t.js" }] };
 // which is the claim this file makes about the verifier; nothing else changes.
 const who = { executor: "a", verifier: "b" };
 
-describe("cleanup cannot overrule a verdict", () => {
+if (!WHO.already) describe("cleanup cannot overrule a verdict", () => {
+  test("as root, every arm runs as an unprivileged uid, where a 0555 directory is one git cannot remove", () => {
+    runArmsAs(WHO, import.meta.url, ARMS);
+  });
+});
+
+if (WHO.already) describe("cleanup cannot overrule a verdict", () => {
   before(() => {
     // realpath: on macOS $TMPDIR sits behind /var -> /private/var.
     privateTmp = realpathSync(mkdtempSync(join(tmpdir(), "stwin-cleanup-verdict-")));

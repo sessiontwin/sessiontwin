@@ -38,6 +38,7 @@ import { must, ran } from "./helpers/spawn.js";
 import { scratch } from "./helpers/scratch.js";
 import { scrubbedStwinEnv } from "./helpers/env.js";
 import { ensureGraph, graphState, _resetGraphifyCache } from "../src/graph.js";
+import { measuredAsUnprivileged } from "./helpers/unprivileged.js";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "stwin.js");
 
@@ -285,7 +286,9 @@ describe("a self-ignore report never claims a write that did not happen", () => 
     assert.match(said, /UNKNOWN/);
   });
 
-  test("a read-only ignore file of the user's: nothing appended, NOT_IGNORED, and the report says the append failed", { skip: process.getuid?.() === 0 && "root ignores the mode bits" }, () => {
+  test("a read-only ignore file of the user's: nothing appended, NOT_IGNORED, and the report says the append failed", () => {
+    // Root ignores the mode bits: as root this runs as an unprivileged uid (test/helpers/unprivileged.js).
+    if (measuredAsUnprivileged("a read-only ignore file of the user's: nothing appended, NOT_IGNORED, and the report says the append failed", import.meta.url)) return;
     const repo = greenRepo();
     mkdirSync(join(repo, "graphify-out"));
     const ignore = join(repo, "graphify-out", ".gitignore");

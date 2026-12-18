@@ -20,6 +20,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { measuredAsUnprivileged } from "../../stwin/test/helpers/unprivileged.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const home = mkdtempSync(join(tmpdir(), "morning-unlink-"));
@@ -75,11 +76,12 @@ describe("morning unlink", () => {
   });
 
   // chmod 0500 is how this arm makes a token unremovable; root ignores the mode
-  // bits, removes it anyway, and the harness assertion below fails for the
-  // machine's reason, not the CLI's (QA-34). Skipped BY NAME as root — the house
-  // pattern (stwin test/hooks.test.js, the-code-graph-is-not-the-work) — and run
-  // by every non-root user, where the guard is live.
-  it("the CLI does not print ✓ when a credential could not be removed, and names it", { skip: process.getuid?.() === 0 && "running as root: root ignores the mode bits that make the token unremovable — NOT_MEASURED here, run as a non-root user" }, () => {
+  // bits, removes it anyway, and the harness assertion below would fail for the
+  // machine's reason, not the CLI's (QA-34). This used to be skipped as root. As
+  // root it now runs, unchanged, in a child as an unprivileged uid measured to
+  // be refused a 0000 file (packages/stwin/test/helpers/unprivileged.js).
+  it("the CLI does not print ✓ when a credential could not be removed, and names it", () => {
+    if (measuredAsUnprivileged("the CLI does not print ✓ when a credential could not be removed, and names it", import.meta.url)) return;
     link("ws-a");
     chmodSync(morningDir, 0o500); // nothing inside can be removed
     const out = spawnSync(process.execPath, [join(ROOT, "bin", "morning.js"), "unlink"], {

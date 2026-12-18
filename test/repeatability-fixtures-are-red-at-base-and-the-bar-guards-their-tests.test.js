@@ -34,8 +34,9 @@ import { it } from "node:test";
 import { describe } from "./loud-describe.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { handTo, takeBack, unprivileged } from "../packages/stwin/test/helpers/unprivileged.js";
 import {
   FIXTURES, PLANT_ENV, PLANT_MODES, RUNNER_NEEDS, applyWrites, authorFor, fixFor, fixtureFor, materialize, needsOf, originFor,
 } from "./harness/repeatability/fixtures.js";
@@ -225,12 +226,16 @@ describe("the scripted participant: its plants, and the paths that write nothing
     if (prepare) applyWrites(dir, prepare);
     const before = git(dir, ["rev-parse", "HEAD"]).trim();
     const statusBefore = git(dir, ["status", "--porcelain"]);
-    const undo = during ? during(dir) : null;
+    // `during` returns an undo, or { undo, as, env } to run the participant as
+    // another uid (`as` = { uid, gid }) with `env` laid over the child's.
+    const broke = during ? during(dir) : null;
+    const { undo = null, as = null, env: asEnv = {} } = typeof broke === "function" ? { undo: broke } : (broke || {});
     let r;
     try {
       r = spawnSync(process.execPath, [PARTICIPANT], {
         cwd: dir, encoding: "utf8", timeout: 60_000,
-        env: childEnv({ STWIN_REPO: dir, ...(plant ? { [PLANT_ENV]: plant } : {}) }),
+        ...(as ? { uid: as.uid, gid: as.gid } : {}),
+        env: { ...childEnv({ STWIN_REPO: dir, ...(plant ? { [PLANT_ENV]: plant } : {}) }), ...asEnv },
       });
     } finally {
       if (undo) undo();
@@ -268,15 +273,48 @@ describe("the scripted participant: its plants, and the paths that write nothing
     // 128) and the participant used to report "has no origin remote" — a false
     // cause in every cross-uid run. An unreadable .git/config is the same exit
     // 128 reproducible under one uid; the origin IS configured in it.
+    //
+    // Root reads a 0000 file, so as root git and the participant run as an
+    // unprivileged uid that owns the repository (measured to be refused a 0000
+    // file by test/helpers/unprivileged.js) — the case measures there too, and
+    // says HARNESS only when no such uid can be had.
+    const who = unprivileged();
+    assert.ok(!who.refused, `HARNESS: an unreadable .git/config cannot be made here, so this case measures nothing: ${who.refused}`);
     const r = participant(g, {
       during: (dir) => {
         const cfg = join(dir, ".git", "config");
+        let as = null, env = {}, home = null, reopened = [];
+        if (!who.already) {
+          as = who;
+          // The child must reach the repository: every directory above it that
+          // this run made is opened for traversal only (0711), and given back.
+          for (let p = dirname(dir); p.startsWith(R.TMP); p = dirname(p)) {
+            reopened.push([p, statSync(p).mode & 0o7777]);
+            chmodSync(p, 0o711);
+          }
+          home = `${dir}-home-${who.name}`;
+          mkdirSync(home);
+          handTo(home, who);
+          handTo(dir, who);
+          env = { HOME: home, XDG_CONFIG_HOME: join(home, ".config") };
+        }
+        const restore = () => {
+          chmodSync(cfg, 0o644);
+          if (as) {
+            takeBack(dir);
+            rmSync(home, { recursive: true, force: true });
+            for (const [p, mode] of reopened) chmodSync(p, mode);
+          }
+        };
         chmodSync(cfg, 0o000);
-        const probe = spawnSync("git", ["remote", "get-url", "origin"], { cwd: dir, encoding: "utf8", env: childEnv() });
-        if (probe.status !== 128) chmodSync(cfg, 0o644);
+        const probe = spawnSync("git", ["remote", "get-url", "origin"], {
+          cwd: dir, encoding: "utf8", env: { ...childEnv(), ...env }, ...(as ? { uid: as.uid, gid: as.gid } : {}),
+        });
+        if (probe.status !== 128) restore();
         assert.equal(probe.status, 128,
-          `HARNESS: an unreadable .git/config did not make git exit 128 here (exit ${probe.status}; running as root?), so this case measures nothing`);
-        return () => chmodSync(cfg, 0o644);
+          `HARNESS: an unreadable .git/config did not make git exit 128 here (exit ${probe.status}${as ? ` as ${who.name}, uid ${who.uid}` : ""}: ${String(probe.stderr).trim()}), so this case measures nothing`);
+        assert.match(String(probe.stderr), /\.git\/config/, `HARNESS: git exited 128 for another reason than the unreadable config: ${probe.stderr}`);
+        return { undo: restore, as, env };
       },
     });
     assert.notEqual(r.code, 0);
