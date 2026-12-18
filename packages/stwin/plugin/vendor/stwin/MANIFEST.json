@@ -7,7 +7,7 @@
     "src/command.js": "722665e6ac21572bd8339a11b9988179d4bba9d5ecd8096c31b71c8d9cf8492e",
     "src/constraint.js": "60897583d1228e563a8a5e7da70e2dca00e9808a7ee93839b459bff9742e1904",
     "src/egress.js": "1b2a314d5bd76a0a0fcfc3c24c57c3f53c9298c5b58700d368a294ad52e1e56e",
-    "src/exam.js": "a736ec8e7bc86df5de78b68c5fb604a53f6462b4613488200dbff18706e2a4d1",
+    "src/exam.js": "71cd566d10b5bc708a30b8ad102ec98ffd71e35fd8b5f03746510d236883d9b4",
     "src/participant-isolate.js": "06b5a91656f682e60a69cb04020a660483eedd1afec5ba348677259a4e0d7f40",
     "src/runner-surfaces.js": "7a52d43780ba928d4b9a281781907da70a4dcf071fb8ef5dd0ae25f6ba7b51e9",
     "src/spec.js": "b446d5c17b7fd66d0e563b9455facfec3988bebe9ddcb39e9dfae9cd0222dcfe",
