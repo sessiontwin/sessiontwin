@@ -230,6 +230,20 @@ Other platforms' callbacks are not admitted by default. These candidates come fr
 | VS Code | `https://vscode.dev/redirect` | UNVERIFIED, third-party sources. Its loopback `http://127.0.0.1:33418/` is already admitted |
 | Gemini CLI | loopback `/oauth/callback` | Already admitted as loopback. No Google https callback is known |
 
+## Install in your client (Cursor, VS Code)
+
+One-click install links for the remote server, printed by
+`node bin/install-links.mjs` (for `MCP_PUBLIC_URL`/mcp, or
+`https://mcp.sessiontwin.ai/mcp` when unset):
+
+- **Cursor:** `cursor://anysphere.cursor-deeplink/mcp/install?name=sessiontwin&config=eyJ1cmwiOiJodHRwczovL21jcC5zZXNzaW9udHdpbi5haS9tY3AifQ%3D%3D`
+- **VS Code (GitHub Copilot):** `vscode:mcp/install?%7B%22name%22%3A%22sessiontwin%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.sessiontwin.ai%2Fmcp%22%7D`
+
+`test/the-install-links-point-at-the-server.test.js` decodes each link and
+checks it names that URL. Production is paused (docs/SUBMISSION.md), so both
+links install a server that does not answer until it is redeployed: that a
+client installs and connects through them is NOT_MEASURED.
+
 ## Example prompts (directory)
 
 1. **Overnight review** — `overnight_review` prompt → brief + pending approvals
