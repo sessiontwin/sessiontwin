@@ -428,8 +428,12 @@ describe("nothing is written through a link, and nothing is appended twice", () 
     git(repo, "init", "-q");
     writeFileSync(join(repo, "index.js"), "export function rate() { return 0.2; }\n");
     mkdirSync(join(repo, "graphify-out"));
-    const saved = process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
+    // GitHub's runner images write `safe.directory = *` to /etc/gitconfig,
+    // which trusts every repository; this test needs git's own default.
+    const KEYS = ["GIT_TEST_ASSUME_DIFFERENT_OWNER", "GIT_CONFIG_NOSYSTEM"];
+    const saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
     process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = "1";
+    process.env.GIT_CONFIG_NOSYSTEM = "1";
     let g;
     try {
       const probe = spawnSync("git", ["ls-files", "--error-unmatch", "--", "graphify-out"], { cwd: repo, encoding: "utf8" });
@@ -437,7 +441,7 @@ describe("nothing is written through a link, and nothing is appended twice", () 
       assert.ok(probe.stderr.split("\n")[0].length > 160, "harness: git's first line must be longer than the old cut");
       ({ value: g } = captureStderr(() => withoutGraphify(() => ensureGraph(repo, { force: true }))));
     } finally {
-      if (saved === undefined) delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER; else process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = saved;
+      for (const k of KEYS) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
     }
     assert.equal(g.selfIgnore?.state, "UNKNOWN", JSON.stringify(g.selfIgnore));
     assert.ok(!existsSync(join(repo, "graphify-out", ".gitignore")), "a pre-existing directory git did not look at gets nothing written");
