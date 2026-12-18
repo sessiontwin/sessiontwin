@@ -20,7 +20,8 @@ copilot plugin install sessiontwin-verify@sessiontwin
 ## What is measured
 - PASS — GitHub Copilot CLI 1.0.128 (npm `@github/copilot`), throwaway `COPILOT_HOME`: `marketplace add` and `plugin install sessiontwin-verify@sessiontwin`; `plugin list` shows 0.1.0, enabled (2026-12-18).
 - PASS — the gate driven with Copilot's SessionStart (`source: "new"`) and Stop payloads through the command `engines/copilot/hooks.json` declares (`packages/stwin/test/the-plugin-done-gate-gates-copilot.test.js`).
-- UNVERIFIED — that Copilot sets `PLUGIN_ROOT` for plugin hook commands (documented for MCP servers).
+- NOT_MEASURED — which plugin root Copilot gives a hook. The command tries `COPILOT_PLUGIN_ROOT`, `PLUGIN_ROOT`, then `COPILOT_HOOK_DIR/../..`; with none it blocks, saying nothing was verified (tested both ways).
+- Limit — with no receipt-writing path (unreadable input, an internal error, not a git repository) nothing is shown or recorded under Copilot (KNOWN-LIMITS).
 - NOT_MEASURED — the hook firing in a live, signed-in session; VS Code's agent hooks (preview) and Copilot cloud agent.
 
 ## Done in the repo

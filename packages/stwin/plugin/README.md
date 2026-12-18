@@ -126,7 +126,8 @@ signed-in session: NOT_MEASURED for all three.
   plugin's `.codex-plugin/plugin.json`:
   `codex plugin marketplace add sessiontwin/sessiontwin`, then
   `codex plugin add sessiontwin-verify@sessiontwin`. Codex runs a plugin's hooks
-  only after you trust them in `/hooks`.
+  only after you trust them in `/hooks`. The MCP tools are not offered in Codex
+  yet: set the bar in `.stwin/done-when` yourself.
 - **Gemini CLI** (gemini 0.74.1) installs the public repository as an
   extension: `gemini extensions install https://github.com/sessiontwin/sessiontwin-verify`.
   Its root `gemini-extension.json` and `hooks/hooks.json` are written there by

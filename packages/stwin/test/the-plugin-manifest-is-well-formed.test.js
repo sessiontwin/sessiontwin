@@ -469,7 +469,7 @@ function engineProblems(pluginRoot) {
     if (JSON.stringify(events) !== JSON.stringify([...e.events].sort())) problems.push(`${where}: hooks ${events.join(",")}, expected ${e.events.join(",")}`);
     for (const { event, cmd } of cmds) {
       if (!/gate-hook\.mjs"/.test(cmd || "")) problems.push(`${where}: ${event} does not run gate-hook.mjs`);
-      const flag = (cmd || "").match(/--engine (\S+)/)?.[1] ?? null;
+      const flag = (cmd || "").match(/--engine ([a-z]+)/)?.[1] ?? null;
       if (flag !== e.flag) problems.push(`${where}: ${event} runs --engine ${flag}, expected ${e.flag}`);
     }
   }

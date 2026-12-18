@@ -79,3 +79,31 @@ test("at the cap Codex is let go and told the work is NOT done, in Codex's name"
   assert.match(out.systemMessage, /NOT done/);
   assert.equal(readReceipts(s.dir).receipts.at(-1).gaveUp, true);
 });
+
+// Final-review fixes (2026-12-18).
+
+test("a Codex subagent stop is recorded NOT_CHECKED, never skipped in silence", () => {
+  // Codex requires agent_transcript_path, and its rollout lines are not
+  // Claude's, so reading it found no write and skipped with no receipt.
+  const s = session();
+  writeFileSync(join(s.dir, "add.js"), RED);
+  const t = join(scratch("stwin-codex-t-"), "rollout.jsonl");
+  writeFileSync(t, JSON.stringify({ type: "response_item", payload: { type: "function_call", name: "apply_patch" } }) + "\n");
+  const before = readReceipts(s.dir).receipts.length;
+  const env = { CLAUDE_PLUGIN_ROOT: PLUGIN, PLUGIN_ROOT: PLUGIN, CLAUDE_PLUGIN_DATA: scratch("stwin-codex-d-") };
+  const out = runDeclared(HOOKS, "SubagentStop", { ...base(s.dir), hook_event_name: "SubagentStop", agent_id: "a1", agent_transcript_path: t, stop_hook_active: false, turn_id: "t", last_assistant_message: "x" }, { env });
+  const r = readReceipts(s.dir).receipts;
+  assert.equal(r.length, before + 1, "a receipt was written");
+  assert.equal(r.at(-1).verdict, "NOT_CHECKED");
+  assert.match(out.systemMessage, /not checked/);
+});
+
+test("the Codex manifest starts no MCP server it cannot locate", () => {
+  // Measured 2026-12-18, codex-cli 0.179.0 `codex mcp list`: the args of a
+  // legacy plugin's .mcp.json are not expanded (`${CLAUDE_PLUGIN_ROOT}/...`
+  // literally), and Codex loads .mcp.json by default when mcpServers is unset.
+  const m = JSON.parse(readFileSync(MANIFEST, "utf8"));
+  assert.ok(typeof m.mcpServers === "string");
+  assert.deepEqual(JSON.parse(readFileSync(join(PLUGIN, m.mcpServers), "utf8")).mcpServers, {});
+  assert.doesNotMatch(m.description, /MCP server/);
+});

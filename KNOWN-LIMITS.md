@@ -757,14 +757,25 @@ command each engine's hooks file declares. What that does not establish:
   in a signed-in session is NOT_MEASURED.
 - **The subagent check is Claude Code's only.** A SubagentStop is graded only
   when the gate can read the subagent's transcript, in Claude Code's format.
-  Codex and Copilot subagent stops are recorded NOT_CHECKED; the main stop still
-  grades the whole working tree.
+  For every other engine stwin `plugin/lib/engines.mjs` drops the transcript
+  path, so a Codex or Copilot subagent stop is recorded NOT_CHECKED (a receipt,
+  not a skip); the main stop still grades the whole working tree.
 - **Copilot does not show the gate's message.** Copilot's Stop hook acts on
-  `decision` and `reason` only, so a PASS or a NOT done is on the ledger
-  (`.stwin/receipts`) and not on screen.
-- **Copilot's own cap is 8 blocks in a row.** The gate's cap is 3 by default and
-  at most 8 (`STWIN_GATE_MAX_BLOCKS`), so the gate lets go and writes NOT done
-  first.
+  `decision` and `reason` only. A PASS, a NO_CHANGE or a NOT done is on the
+  ledger (`.stwin/receipts`) and not on screen. The paths that write no receipt
+  leave nothing anywhere under Copilot: unreadable hook input, an internal error
+  in the gate, and a project that is not a git repository with a commit.
+- **Copilot's own cap is 8 blocks in a row.** The gate's cap is 3 by default;
+  under Copilot a larger `STWIN_GATE_MAX_BLOCKS` is held at 7, so the gate lets
+  go and writes NOT done before Copilot's guard ends the turn.
+- **Which plugin root a Copilot hook receives is NOT_MEASURED.** The hook tries
+  `COPILOT_PLUGIN_ROOT`, `PLUGIN_ROOT`, then the hooks file's own directory
+  (`COPILOT_HOOK_DIR`); when none leads to the gate it blocks, saying nothing
+  was verified, rather than letting Copilot stop.
+- **No stwin tools in Codex.** Codex does not expand the plugin root in a
+  plugin's MCP config (measured: `codex mcp list` showed the path unexpanded),
+  so the Codex package starts no MCP server; set the bar in `.stwin/done-when`
+  yourself.
 - **Cursor is not shipped.** Its hook contract could not be read for this
   release; stwin `plugin/lib/engines.mjs` maps a block to Cursor's
   `followup_message`, UNVERIFIED and wired to no manifest. Cursor's own forum

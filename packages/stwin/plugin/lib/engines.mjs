@@ -28,11 +28,18 @@ const LABELS = {
   cursor: { who: "Cursor", app: "Cursor" },
 };
 
-/** `--engine <name>` from argv; no flag is claude, anything unknown is an error, never a guess. */
+/**
+ * `--engine <name>` or `--engine=<name>` from argv. No argument at all is
+ * claude; anything else (an unknown name, a misspelled flag, a stray token) is
+ * an error, never a guess: a hook that fell back to claude under Gemini would
+ * read AfterAgent as an ungated event and allow in silence.
+ */
 export function engineFromArgv(argv = []) {
-  const i = argv.indexOf("--engine");
-  if (i === -1) return { engine: "claude", error: null };
-  const name = argv[i + 1];
+  if (argv.length === 0) return { engine: "claude", error: null };
+  let name = null;
+  if (argv.length === 1 && argv[0].startsWith("--engine=")) name = argv[0].slice("--engine=".length);
+  else if (argv.length === 2 && argv[0] === "--engine") name = argv[1];
+  else return { engine: null, error: `unrecognised arguments ${JSON.stringify(argv)} (expected --engine <${ENGINES.join("|")}>)` };
   if (!name || name.startsWith("--")) return { engine: null, error: "--engine was given no engine name" };
   if (!ENGINES.includes(name)) return { engine: null, error: `unknown engine "${name}" (known: ${ENGINES.join(", ")})` };
   return { engine: name, error: null };
@@ -52,6 +59,14 @@ export function toGateInput(engine, raw = {}, env = {}) {
   // A new Copilot session is a person starting work. A missing source stays
   // missing: inventing "startup" would let a resume record a base (R7b).
   if (engine === "copilot" && input.hook_event_name === "SessionStart" && input.source === "new") input.source = "startup";
+  // The subagent check reads a transcript in Claude Code's format. Another
+  // engine's transcript (Codex rollouts) never matches it, which read as "this
+  // subagent changed nothing" and skipped with no receipt. Without the path the
+  // gate records the stop NOT_CHECKED instead.
+  if (engine !== "claude") delete input.agent_transcript_path;
+  // Copilot ends a turn itself after 8 blocks in a row; the gate must give up,
+  // and write NOT done, before that.
+  if (engine === "copilot" && outEnv.STWIN_GATE_MAX_BLOCKS !== undefined && Number(outEnv.STWIN_GATE_MAX_BLOCKS) > 7) outEnv.STWIN_GATE_MAX_BLOCKS = "7";
   return { input, env: outEnv };
 }
 

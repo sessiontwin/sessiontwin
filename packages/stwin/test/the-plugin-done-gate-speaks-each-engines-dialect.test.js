@@ -84,3 +84,32 @@ test("the hook says an unknown engine verified nothing", () => {
   assert.match(out.systemMessage, /nothing is verified/);
   assert.equal(out.decision, undefined);
 });
+
+// Final-review fixes (2026-12-18).
+
+test("--engine=<name> is that engine", () => assert.deepEqual(engineFromArgv(["--engine=gemini"]), { engine: "gemini", error: null }));
+test("a misspelled flag is an error, not claude", () => {
+  for (const argv of [["--engnie", "gemini"], ["--Engine", "gemini"], ["--engine", "gemini", "--extra"], ["gemini"]]) {
+    const r = engineFromArgv(argv);
+    assert.equal(r.engine, null, JSON.stringify(argv));
+    assert.ok(r.error, JSON.stringify(argv));
+  }
+});
+test("the hook says a misspelled flag verified nothing", () => {
+  const r = must(process.execPath, [HOOK, "--engnie", "gemini"], { input: JSON.stringify({ hook_event_name: "AfterAgent" }) }, { what: "gate-hook --engnie gemini" });
+  assert.match(JSON.parse(r.stdout).systemMessage, /nothing is verified/);
+});
+
+test("only claude's subagent transcript is read: others are not checked", () => {
+  for (const e of ["codex", "copilot", "gemini", "cursor"]) {
+    assert.equal(toGateInput(e, { hook_event_name: "SubagentStop", agent_transcript_path: "/t.jsonl" }, {}).input.agent_transcript_path, undefined, e);
+  }
+  assert.equal(toGateInput("claude", { hook_event_name: "SubagentStop", agent_transcript_path: "/t.jsonl" }, {}).input.agent_transcript_path, "/t.jsonl");
+});
+
+test("copilot's block cap stays under Copilot's own 8", () => {
+  assert.equal(toGateInput("copilot", {}, { STWIN_GATE_MAX_BLOCKS: "8" }).env.STWIN_GATE_MAX_BLOCKS, "7");
+  assert.equal(toGateInput("copilot", {}, { STWIN_GATE_MAX_BLOCKS: "5" }).env.STWIN_GATE_MAX_BLOCKS, "5");
+  assert.equal(toGateInput("copilot", {}, {}).env.STWIN_GATE_MAX_BLOCKS, undefined);
+  assert.equal(toGateInput("codex", {}, { STWIN_GATE_MAX_BLOCKS: "8" }).env.STWIN_GATE_MAX_BLOCKS, "8");
+});

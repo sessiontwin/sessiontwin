@@ -57,7 +57,7 @@ test("the Copilot hooks file is Copilot's shape and runs the gate as copilot", (
   assert.equal(doc.version, 1);
   for (const e of ["SessionStart", "Stop", "SubagentStop"]) {
     const [cmd] = declaredCommands(HOOKS, e);
-    assert.match(cmd, /gate-hook\.mjs" --engine copilot$/, e);
+    assert.match(cmd, /node "\$R\/hooks\/gate-hook\.mjs" --engine copilot;/, e);
   }
   assert.equal(doc.hooks.Stop[0].timeoutSec, 2100);
   assert.equal(doc.hooks.SessionStart[0].timeoutSec, 120);
@@ -94,4 +94,34 @@ test("the gate's own cap writes NOT done before Copilot's 8-block guard", () => 
   const last = readReceipts(s.dir).receipts.at(-1);
   assert.equal(last.gaveUp, true);
   assert.equal(last.verdict, "FAIL");
+});
+
+// Final-review fixes (2026-12-18). Copilot documents PLUGIN_ROOT for MCP
+// servers, and COPILOT_PLUGIN_ROOT / COPILOT_HOOK_DIR for hooks; which one a
+// plugin hook gets is NOT_MEASURED. The command tries each, and when none
+// leads to the gate it blocks, saying nothing was verified (rule 13).
+
+test("with only COPILOT_HOOK_DIR the gate is found and gates", () => {
+  const dir = project();
+  const env = { COPILOT_HOOK_DIR: join(PLUGIN, "engines", "copilot") };
+  const b = { session_id: "c2", cwd: dir, timestamp: new Date().toISOString() };
+  runDeclared(HOOKS, "SessionStart", { ...b, hook_event_name: "SessionStart", source: "new" }, { env });
+  writeFileSync(join(dir, "add.js"), RED);
+  const out = runDeclared(HOOKS, "Stop", { ...b, hook_event_name: "Stop", stop_reason: "end_turn", stop_hook_active: false }, { env });
+  assert.equal(out?.decision, "block");
+  assert.match(out.reason, /Failing: adds two numbers/);
+});
+
+test("with no root at all the Stop hook blocks, saying nothing was verified", () => {
+  const dir = project();
+  const out = runDeclared(HOOKS, "Stop", { session_id: "c3", cwd: dir, hook_event_name: "Stop", stop_reason: "end_turn", stop_hook_active: false }, { env: {} });
+  assert.equal(out?.decision, "block");
+  assert.match(out.reason, /could not find its gate script/);
+  assert.match(out.reason, /nothing was verified/);
+});
+
+test("with no root at all SessionStart says the gate is not running", () => {
+  const dir = project();
+  const out = runDeclared(HOOKS, "SessionStart", { session_id: "c4", cwd: dir, hook_event_name: "SessionStart", source: "new" }, { env: {} });
+  assert.match(out.additionalContext, /could not find its gate script/);
 });
