@@ -377,6 +377,9 @@ const SETUP_NODE_LINE = `      - uses: ${SETUP_NODE} # v7.2.0\n`;
 const EXPECTED_STEPS = [
   { uses: CHECKOUT, with: { path: "morning", "persist-credentials": "false" } },
   { uses: SETUP_NODE, with: { "node-version": "${{ matrix.node }}" } },
+  // Ubuntu 24.04's AppArmor forbids the unprivileged user namespaces stwin's
+  // sandbox needs; a no-op where the knob does not exist (macOS).
+  { run: "if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then\nsudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0\nunshare -Urn true\nfi" },
   // Before install: the node every later verdict step uses, and its digest.
   TOOLCHAIN_STEP,
   // --ignore-scripts, defence in depth: the root's and registry dependencies' install
