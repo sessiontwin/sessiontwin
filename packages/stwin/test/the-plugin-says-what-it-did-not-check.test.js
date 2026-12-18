@@ -28,7 +28,7 @@ const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin");
 const HOOK = join(PLUGIN, "hooks", "gate-hook.mjs");
 const gate = await import(join(PLUGIN, "lib", "gate.mjs"));
 const { callTool } = await import(join(PLUGIN, "mcp", "server.mjs"));
-const { allowlisted } = await import(join(PLUGIN, "vendor", "stwin", "src", "exam.js"));
+const { allowlisted, unreadPart } = await import(join(PLUGIN, "vendor", "stwin", "src", "exam.js"));
 
 const git = (repo, ...args) => execFileSync("git", args, { cwd: repo, stdio: "pipe", encoding: "utf8" }).trim();
 
@@ -107,7 +107,7 @@ describe("stwin_read_bar leads with the bar in force for the session", () => {
   });
 });
 
-describe("every bar the gate detects is one its verifier accepts", () => {
+describe("every bar the gate detects is one its verifier accepts, and can grade PASS", () => {
   const cases = {
     "package.json scripts.test": { "package.json": JSON.stringify({ name: "p", scripts: { test: "node --test" } }) },
     "pytest.ini": { "pytest.ini": "[pytest]\n" },
@@ -128,6 +128,8 @@ describe("every bar the gate detects is one its verifier accepts", () => {
       const baseScripts = files["package.json"] ? JSON.parse(files["package.json"]).scripts : null;
       const a = allowlisted({ run: bar.command }, { baseScripts });
       assert.equal(a.ok, true, `the gate detected \`${bar.command}\`, which its own verifier refuses: ${a.why}`);
+      // GO1: an accepted bar nothing reads is INCONCLUSIVE at every stop.
+      assert.equal(unreadPart(a), null, `the gate detected \`${bar.command}\`, which its own verifier can never grade PASS`);
     });
   }
 });

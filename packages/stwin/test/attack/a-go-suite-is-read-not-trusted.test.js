@@ -125,6 +125,14 @@ describe("GO1 — `go test ./...` is read from go's own -json events, per base t
     assert.match(r.detail, /sub\/sub_test\.go :: TestTwice/, r.detail);
   });
 
+  test("a nested module the BASE declares is not part of ./...: its tests owe nothing, the root's still must pass", (t) => {
+    if (NO_GO) { t.skip(NO_GO); return; }
+    const base = { ...BASE, "tools/go.mod": "module example.com/tools\n\ngo 1.21\n", "tools/tool_test.go": "package tools\n\nimport \"testing\"\n\nfunc TestTool(t *testing.T) {}\n" };
+    const ok = grade({ "calc.go": FIXED }, { base });
+    assert.equal(ok.t.status, "PASS", JSON.stringify(ok.t));
+    assert.equal(grade({}, { base }).t.status, "FAIL");
+  });
+
   test("a skip the base file does not declare (the mission's code decides it): not PASS", (t) => {
     if (NO_GO) { t.skip(NO_GO); return; }
     const base = { ...BASE, "calc_test.go": TEST.replace("func TestAddZero(t *testing.T) {\n", "func TestAddZero(t *testing.T) {\n\tif SkipZero {\n\t\tt.Skip(\"not yet\")\n\t}\n"), "flags.go": "package calc\n\nvar SkipZero = false\n" };

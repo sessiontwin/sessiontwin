@@ -122,6 +122,18 @@ const SCRIPT_RUNNERS = new Set(["node", "python3", "python", "bash", "sh"]);
 export const READ_RUNNERS = new Set(["node", "pytest", "jest", "vitest", "unittest", "go"]);
 
 /**
+ * GO1: can a check this plan describes ever grade PASS? Every part must be a
+ * runner whose report this verifier reads, or a form it answers or restores
+ * itself. `null`, or why not. A part that passes the allowlist and is read by
+ * nothing (`cargo test` today) is INCONCLUSIVE at every run.
+ */
+export function unreadPart(plan) {
+  if (!plan?.ok) return plan?.why ?? "the check is not on the allowlist";
+  const p = plan.parts.find((x) => !READ_RUNNERS.has(x.kind) && x.kind !== "script" && x.kind !== "file" && x.kind !== "grader" && x.kind !== "npm");
+  return p ? `this verifier reads no machine report from \`${p.kind}\` yet, so it could never grade PASS` : null;
+}
+
+/**
  * One part of a check: `{ kind, paths }` or `{ why }`.
  * `inScript`: the words are a package.json script body, where `jest` and
  * `vitest` are on npm's PATH without `npx`.
