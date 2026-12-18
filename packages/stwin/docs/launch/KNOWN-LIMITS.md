@@ -352,11 +352,17 @@ Measured on Linux as a non-root user; macOS NOT_MEASURED.
 - **F2.** A skip repays a base obligation only when the base file declares it
   literally (`test.skip`, `it.skip`, `.todo`, `xit`, `xtest`, `{ skip: true }`,
   `{ skip: "why" }`, `@unittest.skip(…)`, `@pytest.mark.skip`). The reading is
-  of the declaration, not of the code around it: see V7-N2 below.
+  only when it is unconditional: every enclosing block a `describe`/`suite`/
+  `context` callback (JavaScript) or a `class` (Python), with no `if`, loop,
+  ternary or helper around it (V7-N2, closed 2026-12-18).
 - **F3.** A machine-owned grader's script must lie under a directory the
   operator names in `STWIN_GRADER_ROOTS` (the verifier's own environment; a
   participant may not supply that name), with no `node_modules`, `.bin` or
   package-manager or runner installation between that directory and the script.
+  Also refused since 2026-12-18: a named directory that is itself a
+  `node_modules`, a `package.json` inside the named directory that declares
+  `bin`, and a script that is a `bin` target of its own package
+  (`test/attack/an-installed-tool-is-not-a-machine-owned-grader.test.js`).
 - **Inherent, not closed.** The employee's code, and every dependency it
   adds, runs inside the checks the base commit locked: the lock decides which
   tests run, not whose code they run.
@@ -426,26 +432,34 @@ NOT_MEASURED). Closed for the case the test names, not for its whole kind.
   `hooks/lib.mjs`, guarded by the "HOOKS5" blocks of
   `test/attack/a-session-is-bound-to-its-anchor.test.js`.
 
+## Closed 2026-12-18
+
+Branch `claude/close-known-limits`, run through `verify()` on Linux. Guard:
+`test/attack/the-open-exam-forges-of-known-limits-are-refused.test.js`
+(18 cases with honest controls), and for F3
+`test/attack/an-installed-tool-is-not-a-machine-owned-grader.test.js`.
+
+- **V7-N2** (code changed, `src/exam.js`): a skip inside an `if`, loop,
+  ternary or helper, or under a class-body `if`, is no longer the base's own
+  declaration. The node flag flip and the unittest class-body `if` grade
+  not-PASS; with the change reverted exactly those two cases go red. A test
+  declared in both arms of an `if` is INCONCLUSIVE, by decision.
+- **F3's list** (code changed, `src/exam.js`): nodemon's bin, playwright's
+  `cli.js` and a named `bin/` are refused at the grader-form check; morning's
+  layout and a plain operator directory are still accepted. With the change
+  stashed the three refusals go red.
+- **V7-N1** (already refused at the head of `main`, guard added): four exit-0
+  endings of the HEAD run grade not-PASS.
+- **Five shell spellings and a deleted test plus an empty test file** (the
+  office page's sections 2 and 3; already refused, guards added).
+
 ## Still OPEN after round 7 (2026-11-06)
 
 Reproduced by the round-7 verifier at `17ecc01d`, Linux, non-root. Each also
 reproduces on `7004ab02` unless it says otherwise; none is a regression. The
 verifier's attack files are not in this tree; the reproductions are written
-out.
+out. V7-N1, V7-N2 and F3's list were here until 2026-12-18 (above).
 
-- **V7-N2, a conditional base skip that reads product state.** Base
-  test/sum.test.js: `for (const n of [1, 2]) test("identity " + n, …)`, then
-  `if (flags.legacy) test.skip("adds", …)` else a real "adds" test. The mission
-  sets `flags.legacy = true`, `sum` stays wrong: `node --test` grades PASS and
-  says, falsely, the skip was the base's own declaration. unittest: a class
-  body `if calc.LEGACY:` around an `@unittest.skip` test, padded by a mixin
-  test two classes inherit; the mission sets `LEGACY = True`: PASS. The loop
-  and the inherited padding defeat the declared-count check.
-- **V7-N1, the H2 HEAD run ended by exit 0.** The mission's version of a base
-  test file adds a red test and `if (process.env.NODE_TEST_CONTEXT)
-  process.exit(0)` at its top; or a top-level await of 3 s then exit 0; or a
-  never-settling async red test and a 3 s timer that exits 0. Each grades PASS
-  under `node --test`: nothing checks that the HEAD run ran any test.
 - **A2, a named grader directory the employee can write** (on `7004ab02` even
   the unnamed form PASSes). `STWIN_GRADER_ROOTS` names a directory; the
   mission overwrites the grader there with `process.exit(0)` and delivers
@@ -458,11 +472,6 @@ out.
   capability, inherent while the runner runs the employee's files
   in-process. Stand-in jest (`test/helpers/stand-in-runner.mjs`); real jest
   and vitest NOT_MEASURED.
-- **F3's refused-installation list is incomplete** (`7004ab02` accepted any
-  script). An operator-named directory that is itself a `node_modules`, or a
-  runner's own installation, lets a runner not on the list (nodemon,
-  playwright's `cli.js`) be accepted as a grader (`graderForm` accepted all
-  three forms tried). An end-to-end forged PASS through it is NOT_MEASURED.
 - **NOT_MEASURED:** case-insensitive volumes and APFS NFD; a lone surrogate in
   a path (the vendor's bun 1.4.4 was not run).
 - **Record.** The office page stated a conditional skip is INCONCLUSIVE on
