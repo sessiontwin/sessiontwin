@@ -1,0 +1,19 @@
+{
+  "name": "sessiontwin-verify",
+  "version": "0.1.0",
+  "description": "Done gate for Cursor. A stop hook refuses 'done' until the bar you committed (.stwin/done-when, or your detected test command) passes on a clean copy of the work, with committed tests put back first, by sending the agent back to work with the failing test names; after a bounded number of follow-ups it lets the agent stop and records the work as NOT done. Every verdict gets a hash-chained receipt in .stwin/receipts. A local MCP server reads and proposes the bar, runs the check, and reads receipts. It does not govern individual tool calls, and the verifier still runs your project's own code: see KNOWN-LIMITS.",
+  "author": {
+    "name": "SessionTwin"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "verification",
+    "done-gate",
+    "stop-hook",
+    "receipts",
+    "cursor"
+  ],
+  "skills": "./skills/",
+  "hooks": "./engines/cursor/hooks.json",
+  "mcpServers": "./engines/cursor/mcp.json"
+}

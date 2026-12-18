@@ -436,6 +436,7 @@ const ENGINE_MANIFESTS = [
   { engine: "codex", manifest: ".codex-plugin/plugin.json", hooksKey: "hooks", flag: "codex", events: ["SessionStart", "Stop", "SubagentStop"] },
   { engine: "copilot", manifest: "plugin.json", hooksKey: "hooks", flag: "copilot", events: ["SessionStart", "Stop", "SubagentStop"] },
   { engine: "gemini", manifest: "engines/gemini/gemini-extension.json", hooks: "engines/gemini/hooks.json", flag: "gemini", events: ["SessionStart", "AfterAgent"] },
+  { engine: "cursor", manifest: ".cursor-plugin/plugin.json", hooksKey: "hooks", flag: "cursor", events: ["sessionStart", "stop"] },
 ];
 
 function hookCommandsOf(doc) {
@@ -478,7 +479,7 @@ function engineProblems(pluginRoot) {
 
 describe("every engine's manifest agrees", () => {
   const PLUGIN_ROOT = join(ROOT, "plugin");
-  it("the four manifests agree, in this repository", () => {
+  it("every engine's manifest agrees, in this repository", () => {
     assert.deepEqual(engineProblems(PLUGIN_ROOT), []);
   });
 

@@ -13,8 +13,13 @@
 //            PascalCase (VS Code compatible) event names: snake_case fields,
 //            SessionStart source "new" for a new session, and SessionStart
 //            output is a top-level additionalContext.
-//   cursor   UNVERIFIED: cursor.com could not be read. A block becomes a
-//            followup_message; nothing else is mapped.
+//   cursor   cursor.com/docs/agent/hooks, which redirects (308) to
+//            docs.grok.com/build/agents-window/hooks: camelCase events
+//            (sessionStart, stop), conversation_id, workspace_roots[],
+//            loop_count instead of stop_hook_active, status completed |
+//            aborted | error; {"followup_message"} continues the agent, up to
+//            loop_limit (default 5) times; sessionStart (a new conversation
+//            only) answers {"additional_context"}.
 //
 // Pure functions: the raw payload and the environment are never mutated.
 
@@ -67,7 +72,37 @@ export function toGateInput(engine, raw = {}, env = {}) {
   // Copilot ends a turn itself after 8 blocks in a row; the gate must give up,
   // and write NOT done, before that.
   if (engine === "copilot" && outEnv.STWIN_GATE_MAX_BLOCKS !== undefined && Number(outEnv.STWIN_GATE_MAX_BLOCKS) > 7) outEnv.STWIN_GATE_MAX_BLOCKS = "7";
+  if (engine === "cursor") cursorInput(input, raw, outEnv);
   return { input, env: outEnv };
+}
+
+const CURSOR_EVENTS = { sessionStart: "SessionStart", stop: "Stop", subagentStop: "SubagentStop" };
+
+function cursorInput(input, raw, env) {
+  const event = CURSOR_EVENTS[raw.hook_event_name];
+  if (event) input.hook_event_name = event;
+  // Cursor fires sessionStart only when a new conversation is created, and
+  // sends no source; nothing else is ever mapped to a start (R7b).
+  if (event === "SessionStart") input.source = "startup";
+  if (raw.conversation_id !== undefined) input.session_id = raw.conversation_id;
+  if (input.cwd === undefined) {
+    const root = Array.isArray(raw.workspace_roots) && typeof raw.workspace_roots[0] === "string" ? raw.workspace_roots[0] : env.CURSOR_PROJECT_DIR;
+    if (root) input.cwd = root;
+  }
+  if (event === "Stop" || event === "SubagentStop") {
+    // Only an explicit loop_count of 0 is a stop the gate did not cause. A
+    // missing or garbled count must not reset the block count: that would be
+    // an uncapped gate (rule 11). The worst case is giving up early, loudly.
+    input.stop_hook_active = raw.loop_count !== 0;
+  }
+  // The person pressed stop. Claude Code sends no Stop for that; sending the
+  // agent back to work against the person's choice is not the gate's call.
+  // decide() reports it on stderr as not gated, and writes no verdict.
+  if (event === "Stop" && raw.status === "aborted") input.hook_event_name = "Stop aborted by the user in Cursor";
+  // Cursor ends the loop itself after loop_limit (5, pinned in
+  // engines/cursor/hooks.json) follow-ups; whether it still runs the hook at
+  // that point is UNVERIFIED, so the gate gives up on the 5th call at most.
+  if (env.STWIN_GATE_MAX_BLOCKS !== undefined && Number(env.STWIN_GATE_MAX_BLOCKS) > 4) env.STWIN_GATE_MAX_BLOCKS = "4";
 }
 
 /** decide()'s output in the form the engine acts on. null stays null. */
@@ -87,7 +122,14 @@ export function fromGateOutput(engine, input = {}, output) {
   }
   if (engine === "cursor") {
     if (out.decision === "block") return { followup_message: out.reason };
-    return out;
+    if (input.hook_event_name === "SessionStart") {
+      const said = [out.hookSpecificOutput?.additionalContext, out.systemMessage].filter(Boolean).join("\n");
+      return said ? { additional_context: said } : null;
+    }
+    // Cursor's stop output has no field that is shown; systemMessage is kept
+    // for any version that reads Claude Code's shape (UNVERIFIED).
+    const { decision, reason, ...rest } = out;
+    return rest;
   }
   return out;
 }
