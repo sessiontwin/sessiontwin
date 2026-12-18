@@ -51,6 +51,7 @@ import { fileURLToPath } from "node:url";
 
 import { verify, shadowingBinaries } from "../../src/verify.js";
 import { egressSandbox } from "../../src/egress.js";
+import { isUnprivilegedChild, runArmsAs, unprivileged } from "../helpers/unprivileged.js";
 
 /**
  * UNSANDBOXED MODE. Since the repair round, darwin's sandbox refuses a graded
@@ -64,6 +65,13 @@ import { egressSandbox } from "../../src/egress.js";
  * read by this test file only; no product code reads it.
  */
 const UNSANDBOXED = process.env.STWIN_ATTACK_UNSANDBOXED === "1";
+isUnprivilegedChild(); // throws if the unprivileged child spawned below came up as root
+/** The cases the unsandboxed child grades, by their exact names. */
+const UNSANDBOXED_CASES = [
+  "a committed regular .npmrc that a graded command deletes after npm read it is named — never PASS",
+  "a committed .NPMRC (a case variant) that a graded command deletes after npm read it is named — never PASS",
+  "a committed .npmrc that exists but cannot be read when the guard looks is a guard that could not look",
+];
 if (UNSANDBOXED) {
   const saved = process.env.NODE_OPTIONS;
   process.env.NODE_OPTIONS = "--require=/nonexistent/stwin-prime-no-sandbox";
@@ -393,6 +401,19 @@ require("child_process").execFileSync("/bin/chmod", ["-h", "000", require("path"
 describe("the guard branches a darwin sandbox now pre-empts, graded where no sandbox runs", () => {
   test("in an unsandboxed child: the removed-.npmrc (any case) and unreadable-.npmrc branches grade as the guard says", (t) => {
     if (UNSANDBOXED) { t.skip("this is the child"); return; }
+    // AS ROOT the unreadable-.npmrc case measures nothing: root reads a 0000
+    // file, so the guard sees "permissions changed, not one byte" where every
+    // other user's guard could not look. As root the same nested run goes to
+    // an unprivileged uid measured to be refused a 0000 file
+    // (test/helpers/unprivileged.js), and each case must come back ok by name.
+    const who = unprivileged();
+    if (!who.already) {
+      runArmsAs(who, import.meta.url, UNSANDBOXED_CASES, {
+        extraArgs: ["--test-name-pattern=deletes after npm read it|cannot be read when the guard looks"],
+        env: { STWIN_ATTACK_UNSANDBOXED: "1" },
+      });
+      return;
+    }
     // NODE_TEST_CONTEXT is how node:test recognises its own child; without
     // dropping it the nested run refuses to run the file at all.
     const env = { ...process.env, STWIN_ATTACK_UNSANDBOXED: "1" };
