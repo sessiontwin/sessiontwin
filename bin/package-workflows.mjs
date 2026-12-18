@@ -107,11 +107,13 @@ export const OUTPUTS = [
 ];
 
 /**
- * Until launch every root workflow runs on manual dispatch only: nothing fires on
- * push, pull request or tag, so no Actions minutes are spent. The package's own
- * file keeps its real triggers; delete this transform (and run --write) to turn
- * the root copies back on at launch.
+ * Until launch every root workflow ran on manual dispatch only. Since 2026-12-18
+ * (the repository is public, so Actions minutes are free) the CI copies keep
+ * their package's real triggers: push to main and every pull request. Only the
+ * PUBLISH workflow stays dispatch-only, so a tag push never starts a release;
+ * publishing is a decision someone makes from the Actions tab.
  */
+const DISPATCH_ONLY = new Set([".github/workflows/stwin-publish.yml"]);
 export function dispatchOnly(text) {
   const lines = text.split("\n");
   const out = [];
@@ -136,7 +138,7 @@ export function render(root = REPO_ROOT) {
   return OUTPUTS.map(({ out, from, make, note }) => {
     const source = from();
     const text = readFileSync(join(root, source), "utf8");
-    return { out, source, body: header(source, note) + (out.startsWith(".github/workflows/") ? dispatchOnly : (x) => x)(make(`\n${text}`).replace(/^\n/, "")) };
+    return { out, source, body: header(source, note) + (DISPATCH_ONLY.has(out) ? dispatchOnly : (x) => x)(make(`\n${text}`).replace(/^\n/, "")) };
   });
 }
 

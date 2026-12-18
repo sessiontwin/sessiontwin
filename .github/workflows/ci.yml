@@ -55,13 +55,18 @@
 # test/the-ci-gate-runs-everything-but-the-desks.test.js grades the split and
 # refuses a selection that would quietly fall back to running everything.
 #
-# NOT VERIFIED ON A RUNNER. Actions billing is dead; nothing here can dispatch
-# a job. Every job's shape is graded from its text by a test named beside it.
+# 2026-12-18: runs on every push to main and every pull request. Before that
+# it was dispatch-only, and no pull request here had run on a runner. Every
+# job's shape is still graded from its text by a test named beside it.
 name: ci
 
 on:
-  # Dispatch only until launch: nothing here runs on push, pull request or tag,
-  # so no Actions minutes are spent. Run it from the Actions tab.
+  # Launched (the repository is public, so Actions minutes are free): every
+  # push to main and every pull request runs this, and it can still be run
+  # from the Actions tab.
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:

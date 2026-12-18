@@ -5,10 +5,22 @@
 name: stwin
 
 on:
-  # Dispatch only until launch: nothing here runs on push, pull request or tag,
-  # so no Actions minutes are spent. Run it from the Actions tab.
+  push: { branches: [main] }
+  pull_request:
+  # 2026-11-06: the nightly schedule (cron "0 3 * * *", the 200-run chaos bar) is
+  # removed before the public visibility flip (audit L14-1). chaos-nightly still
+  # runs on a push to main and on workflow_dispatch.
+  # The 200-run bar could only ever be reached by waiting for 03:00. So the one
+  # moment you actually want it — right after changing the thing it guards, or
+  # the first time CI is able to run at all — was the one moment you could not
+  # ask for it. `workflow_dispatch` is the Run-workflow button.
   workflow_dispatch:
 
+# NEW-B (2026-10-31): the default GITHUB_TOKEN may not be read/write on a pull
+# request's run. Every job here reads; a job that needs more declares it at job
+# level. The root test/the-repository-bot-is-gated.test.js requires a top-level
+# permissions block that grants no write in every root workflow that runs on a
+# pull request, and the root copy of this file is one.
 permissions:
   contents: read
 

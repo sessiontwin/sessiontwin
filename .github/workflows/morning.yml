@@ -140,8 +140,9 @@
 name: morning
 
 on:
-  # Dispatch only until launch: nothing here runs on push, pull request or tag,
-  # so no Actions minutes are spent. Run it from the Actions tab.
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
