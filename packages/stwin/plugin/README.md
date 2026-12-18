@@ -130,12 +130,24 @@ never through a shell, and only these forms are accepted:
 - `npm test` or `npm run test`, when the committed `scripts.test` (and any
   `pretest`/`posttest`) is itself one of the runners below;
 - `node --test [paths]`, `npx jest`, `npx vitest run`, `pytest`,
-  `python3 -m unittest discover`, `go test ./...`, `cargo test` — each with
-  only its own short list of options;
+  `python3 -m unittest discover`, `go test ./...` — each with only its own
+  short list of options;
 - a committed script run by an interpreter with no options:
   `node <path>`, `python3 <path>`, `bash <path>` or `sh <path>`;
 - a file check: `test -f|-d|-e|-s <path>`, or `grep -q <word> <path>`;
 - several of the above joined with `&&`.
+
+`cargo test` is on the list but **no reader exists for it yet**, so a bar that
+runs it is INCONCLUSIVE at every stop: it is never detected, and committing it
+is not useful today.
+
+`go test ./...` is never run as written: the verifier runs `go test -json ./...`
+itself, with `GOENV=off`, `GOFLAGS` empty and `GOTOOLCHAIN=local`, and every
+top-level `Test…`/`Fuzz…` function in your committed `_test.go` files must be
+reported passing by name. A test file left out by its own `//go:build` line or
+`_GOOS`/`_GOARCH` name owes nothing, and a nested module is not part of
+`./...`. Modules the code needs must already be in your module cache: the
+check runs with no network.
 
 Anything else — `true`, `make test`, `./run-tests.sh`, a pipe, a redirect,
 quotes, `bash -c '…'`, or `true && true` (`&&` is accepted only between accepted
@@ -147,9 +159,10 @@ Without that file, the gate uses the test command your committed config
 declares, only when the verifier accepts it: `npm test` (a real `scripts.test`
 in `package.json` that is itself an accepted runner), `pytest -q` (`pytest.ini`,
 or a pytest section in `pyproject.toml`, `setup.cfg` or `tox.ini`),
-`go test ./...`, or `cargo test`. A `test` target in a Makefile is not used
-(`make` is not an accepted runner); the gate says so and checks nothing until
-you commit a bar.
+or `go test ./...` (`go.mod`). A `test` target in a Makefile, or `cargo test`
+from `Cargo.toml`, is not used (`make` is not an accepted runner, and nothing
+reads cargo's report yet); the gate says so and checks nothing until you
+commit a bar.
 
 The bar is read from **the commit the session started at**, with `git
 cat-file`, never from the working tree. So Claude editing `.stwin/done-when`,

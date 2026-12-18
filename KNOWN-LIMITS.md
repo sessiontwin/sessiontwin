@@ -36,6 +36,12 @@ the worker ships carries rounds 6 and 7 as well. What they closed is under
 *Still OPEN*. What grades INCONCLUSIVE on purpose is under *INCONCLUSIVE by
 design*.
 
+**GO1, 2026-12-18.** `go test ./...` is read from go's own `-json` events (stwin
+`src/exam.js`), and the sessiontwin-verify plugin no longer detects a bar no
+reader can grade (`cargo test` from `Cargo.toml` blocked every stop of every
+Rust repository with the plugin installed). Measured on Linux only; macOS:
+NOT_MEASURED. What GO1 leaves open is in section 1.
+
 ## 1. The verifier runs code the employee wrote
 
 When the check is your test suite, the suite is partly the employee's code,
@@ -256,9 +262,25 @@ Named residuals, open by design or not measured:
 - **A file a base script starts in turn.** `sh check.sh` running a python
   program, or a helper beside a base script, runs as the employee left it;
   only the script the check names is restored and isolated.
-- **go and cargo** grade INCONCLUSIVE until a report reader exists for each.
-  jest and vitest are read since round 6 (R1), and `python3 -m unittest
-  discover` since MORNING6 (U1).
+- **cargo** grades INCONCLUSIVE until a report reader exists for it. go is
+  read since GO1 (2026-12-18), jest and vitest since round 6 (R1), and
+  `python3 -m unittest discover` since MORNING6 (U1).
+- **go test, read since GO1, is forgeable at `init()` (OPEN, inherent).** The
+  base `_test.go` files link the employee's package into the test binary, and
+  its `init()` runs before any test. Measured 2026-12-18 with go 1.24.7 on
+  Linux: a product file whose `init()` prints go's own test framing (the
+  `\x16`-prefixed `=== RUN` / `--- PASS:` lines `go test -json` reads) for
+  every base test and then calls `os.Exit(0)` is reported as every base test
+  passing, and the package passing. It is the same class as python's and
+  jest's import-time tampering above: the verdict stays *worker-attested*.
+  What GO1 does close: a `TestMain` the employee adds that runs nothing, a
+  `go.mod` the employee adds to carve a base package out of `./...`, a skip the
+  base file does not declare, and `GOFLAGS` from the environment or from
+  `go env -w`'s file (`stwin` test
+  `test/attack/a-go-suite-is-read-not-trusted.test.js`, each guard reverted
+  alone to watch its named test fail).
+- **go needs its modules already cached.** The graded command has no network,
+  so a module missing from the account's module cache fails the run.
 - **H2 runs the employee's tree with the graded checkout's `node_modules`.**
   Any other dependency the graded checkout prepared is not there, so the run
   on the employee's tree could fail for that reason alone. It would grade
@@ -547,7 +569,7 @@ INCONCLUSIVE means "not measured by construction", never "the work is wrong":
 a person reads the work. These grade INCONCLUSIVE for an honest mission too, by
 maintainer decision, and that is not a regression:
 
-- a runner the verifier cannot read: mocha, ava, playwright, go, cargo;
+- a runner the verifier cannot read: mocha, ava, playwright, cargo;
 - a form it cannot read: `cross-env`, a leading `VAR=`, `--import`,
   `--require`/`-r`, `--config`/`-c`, quoted words, a shell (`sh -c '…'`),
   `python -m pytest`, `python3 -m unittest` without `discover`, an option off

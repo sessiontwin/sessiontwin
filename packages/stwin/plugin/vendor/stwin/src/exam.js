@@ -1496,7 +1496,8 @@ export function obligationsMet(parts, lock, report, checkout) {
   if (!runners.length) return { ok: true, count: 0, skipped: [] };
   const want = new Map();   // kind\0file -> { kind, file, count, names }
   for (const part of runners) {
-    if (!READ_RUNNERS.has(part.kind)) {
+    // GO1: one definition of "read", shared with the gate's bar detection.
+    if (unreadPart({ ok: true, parts: [part] })) {
       return { ok: false, why: `this verifier reads no machine report from \`${part.kind}\` yet, so the base obligations it runs could not be confirmed executed` };
     }
     if (!report.ran[part.kind]) {
