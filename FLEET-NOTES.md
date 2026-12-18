@@ -14,4 +14,4 @@
 - Mutation: 11 mutations, each alone, each turned named tests red.
 
 ## Next
-- Full `npm test` in packages/stwin (running), then the report to the integrator.
+- Full `npm test` in packages/stwin: 5024 tests, 4984 pass, 2 fail (both known root-container failures), 37 skipped, 1 todo. Lane done; report sent.
