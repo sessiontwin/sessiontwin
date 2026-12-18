@@ -11,6 +11,6 @@
     "src/participant-isolate.js": "06b5a91656f682e60a69cb04020a660483eedd1afec5ba348677259a4e0d7f40",
     "src/runner-surfaces.js": "7a52d43780ba928d4b9a281781907da70a4dcf071fb8ef5dd0ae25f6ba7b51e9",
     "src/spec.js": "b446d5c17b7fd66d0e563b9455facfec3988bebe9ddcb39e9dfae9cd0222dcfe",
-    "src/verify.js": "3f95da4cc60a95f8895dcd3655c9f0e300049b69746b7d41057655fd7b4ff51e"
+    "src/verify.js": "60a651b33006de1f161694afde9f81630f683f3acf841e02db9e94f9c17a30a8"
   }
 }
