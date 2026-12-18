@@ -454,7 +454,7 @@ function problems(text, { enginesFloor }) {
   same(job.strategy?.["fail-fast"], "false", "strategy.fail-fast");
   const matrix = job.strategy?.matrix;
   only(matrix, ["os", "node"], "strategy.matrix");
-  same([...(Array.isArray(matrix?.os) ? matrix.os : [])].sort(), ["macos-latest", "ubuntu-latest"], "matrix.os");
+  same([...(Array.isArray(matrix?.os) ? matrix.os : [])].sort(), ["macos-latest", "ubuntu-24.04"], "matrix.os");
   // CTO decision 2026-10-21: Node 18 and 20 are end-of-life; the matrix is 22 and 24.
   same(matrix?.node, ["22", "24"], "matrix.node");
   if (Number(matrix?.node?.[0]) !== enginesFloor) out.push(`matrix.node starts at ${matrix?.node?.[0]}, engines claims >=${enginesFloor}`);
@@ -511,7 +511,7 @@ test("the grader reports each planted defect (it is not vacuous)", () => {
     "node 22 dropped": plant('node: ["22", "24"]', 'node: ["24"]'),
     "node 24 dropped": plant('node: ["22", "24"]', 'node: ["22"]'),
     "node 20 put back": plant('node: ["22", "24"]', 'node: ["20", "22", "24"]'),
-    "macOS dropped": plant("os: [ubuntu-latest, macos-latest]", "os: [ubuntu-latest]"),
+    "macOS dropped": plant("os: [ubuntu-24.04, macos-latest]", "os: [ubuntu-24.04]"),
     "vendor check gone": plant("        run: npm run vendor:check\n", "        run: echo skipped\n"),
     "preflight gone": plant("        run: bash morning/scripts/ci-preflight.sh\n", "        run: echo hi\n"),
     "keychain store": plant("\n  MORNING_CREDENTIAL_STORE: file\n", "\n  MORNING_CREDENTIAL_STORE: keychain\n"),

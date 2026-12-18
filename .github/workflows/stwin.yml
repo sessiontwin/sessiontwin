@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, macos-latest]
         node: ["18", "20", "22"]
         # Hour of day is part of a decision class, so a suite that only passes
         # during working hours is a suite that goes red every night. Two of
@@ -114,7 +114,7 @@ jobs:
   # The demo is not decoration — it is the acceptance test for the whole runtime.
   # If a stranger cannot run it on a clean machine, it does not work.
   demo:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/stwin-runner-preflight
@@ -136,7 +136,7 @@ jobs:
   # The product claim, not the runtime claim: one human action, then nobody
   # touches the keyboard until the contract is satisfied.
   unattended:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/stwin-runner-preflight
@@ -153,7 +153,7 @@ jobs:
   # The Twin must go from knowing nothing to answering on your behalf, and must
   # be able to show its working at every step.
   twin:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/stwin-runner-preflight
@@ -172,7 +172,7 @@ jobs:
   # Ten consecutive runs, random successor each time, zero duplicated effects.
   # The real bar before this goes on a stage is 200.
   chaos:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/stwin-runner-preflight
@@ -190,7 +190,7 @@ jobs:
   # the bar is worth paying for.
   chaos-nightly:
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -213,7 +213,7 @@ jobs:
   # present tense, and STRATEGY.md quoted it as evidence the repo was still
   # private. A stale comment is a live input to someone's model.)
   product:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }   # P5 checks out a pinned bad build by SHA

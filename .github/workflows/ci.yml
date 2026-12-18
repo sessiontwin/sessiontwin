@@ -72,12 +72,16 @@ on:
 permissions:
   contents: read
 
+# 2026-12-18, measured on the first runner run: `ubuntu-latest` had become
+# Ubuntu 26.04, where /usr/lib/postgresql/16/bin does not exist and Playwright
+# 1.55 cannot install chromium. Every job here was written against 24.04, so
+# the Linux jobs name 24.04 rather than follow a moving label.
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-24.04, macos-latest]
         node: ["22"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -151,7 +155,7 @@ jobs:
   # should skip jobs declared continue-on-error, or read the run's conclusion;
   # that edit is the judge's file, not this one's.
   desks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -182,7 +186,7 @@ jobs:
     # The real backend functions, run against a fake that reproduces the
     # documented platform contract. It catches the wiring the unit tests cannot
     # see — it is how the approval deadlock and the unreleased lease were found.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -236,7 +240,7 @@ jobs:
     # so this job has never run. The `test:browser` script derives its file list
     # by grep, so it stays synchronized with the actual browser-harness suites
     # (test/a-workflow-nobody-runs-is-not-a-gate.test.js grades this).
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -252,7 +256,7 @@ jobs:
     # Prose is code. This job fails if a judge-facing surface makes a claim the
     # product cannot trace to an event — the check that caught "one real
     # overnight run" sitting in a shipped file.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -275,7 +279,7 @@ jobs:
   # vars.SUPABASE_PROJECT_REF), not Base44.
   # These tests are dependency-free source/unit checks under supabase/test/.
   supabase-unit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # PACKAGES. Suites in this job read packages/stwin and packages/morning,
@@ -312,7 +316,7 @@ jobs:
       #   · `a-live-cluster-proves-what-source-shape-cannot` spawns
       #     `npm run check:migrations`, which needs initdb/pg_ctl/psql on PATH.
       #     Without them it reports NOT_MEASURED — honest, and still four SQL
-      #     matrices nobody ran. ubuntu-latest ships PostgreSQL 16 off PATH, the
+      #     matrices nobody ran. ubuntu-24.04 ships PostgreSQL 16 off PATH, the
       #     same line the `migrations` job below already uses.
       - run: npm ci
       - run: npm ci --prefix packages/morning --ignore-scripts --no-audit --no-fund
@@ -330,13 +334,13 @@ jobs:
   # not any other script. It stayed true for two more days and three more
   # migrations. A gate nobody runs is a gate that does not exist.
   #
-  # ubuntu-latest ships PostgreSQL, so this needs no service container: the
+  # ubuntu-24.04 ships PostgreSQL, so this needs no service container: the
   # script starts its own throwaway cluster on a temp dir, applies every
   # migration in order, and then proves the guarantees that live in the DATABASE
   # rather than in an Edge check — the claim cap of 3, the fleet exemption, the
   # dedupe unique violation — so they hold even if a check is refactored away.
   migrations:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Put PostgreSQL binaries on PATH
@@ -354,12 +358,12 @@ jobs:
   #
   # NON-ROOT, deliberately: initdb refuses to run as root, so this gate cannot
   # run in a root shell — the runner's `runner` user is fine, a `sudo` shell is
-  # not. It needs deno, node, psql and shasum; ubuntu-latest has all four once
+  # not. It needs deno, node, psql and shasum; ubuntu-24.04 has all four once
   # PostgreSQL's bin is on PATH. No node_modules: the chain imports nothing
   # from them (its one remote import is remapped to a local file by
   # scripts/local-plane/deno.json). NOT VERIFIED ON A RUNNER.
   local-plane:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # PACKAGES. Suites in this job read packages/stwin and packages/morning,
@@ -386,7 +390,7 @@ jobs:
   # Until then this job documents the gate and fails closed without secrets.
   supabase-live-smoke:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
