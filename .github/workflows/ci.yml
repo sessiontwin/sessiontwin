@@ -126,6 +126,12 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
+      # test:ci includes the files that import test/browser-harness.js, and
+      # they fail loudly (HARNESS FAILURE) rather than skip when chromium cannot
+      # launch. Measured on the first runner run, 2026-12-18: no browser was
+      # installed here, so `a-broken-page-assertion-still-fails-on-a-fallback-
+      # browser` failed in its before hook. The same install test:browser runs.
+      - run: npx playwright install --with-deps chromium
       # NOT `npm test` and NOT `npm run test:all`. See the 2026-09-17 header:
       # the whole suite (then `npm test`, now `test:all`) is red at HEAD by
       # design, so it gated nothing; and `npm test` now skips by name what a
@@ -377,6 +383,10 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
+      # The chain imports packages/morning (lib/claude-print.js), which imports
+      # "stwin" from morning's own install. Measured on the first runner run,
+      # 2026-12-18: without this step it exits ERR_MODULE_NOT_FOUND.
+      - run: npm ci --prefix packages/morning --ignore-scripts --no-audit --no-fund
       - name: Put PostgreSQL binaries on PATH
         run: echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
       - name: The chain, on the real handlers, against a throwaway cluster
