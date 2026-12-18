@@ -417,7 +417,7 @@ npm run night     # the unattended loop: one human action, then nobody touches t
 npm run twin      # the precedent lookup, from knowing nothing to answering for you
 ```
 
-The suite is 3897 tests, the `# tests` line `npm test` printed on 2026-10-20;
+The suite is 5006 tests, the `# tests` line `npm test` printed on 2026-12-18;
 `npm run product-check` runs it again and refuses when this number is stale.
 
 `bash test/chaos.sh 10` kills a mission at random points and checks that no
