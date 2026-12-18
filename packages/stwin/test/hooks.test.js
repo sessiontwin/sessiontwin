@@ -7,6 +7,7 @@ import { effectSpecForTool, hookKey, installHooks, isExploratoryTool, graphExplo
 import { writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { scratch } from "./helpers/scratch.js";
+import { measuredAsUnprivileged } from "./helpers/unprivileged.js";
 
 /**
  * A scratch directory that is also a repository.
@@ -239,7 +240,9 @@ describe("stwin hooks install — a config it cannot read", () => {
    * `sudo -H` setups, so a settings file owned by another user is not exotic.
    */
   test("refuses a config it cannot read, and does not call it malformed", function () {
-    if (process.getuid && process.getuid() === 0) return; // root ignores mode bits
+    // Root ignores mode bits, and this used to `return` — a silent pass that
+    // measured nothing. As root it runs as an unprivileged uid instead.
+    if (measuredAsUnprivileged("refuses a config it cannot read, and does not call it malformed", import.meta.url)) return;
     const repo = repoScratch("stwin-hooks-eacces-");
     const path = join(repo, ".claude", "settings.json");
     mkdirSync(join(repo, ".claude"), { recursive: true });

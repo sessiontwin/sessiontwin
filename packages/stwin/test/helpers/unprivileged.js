@@ -146,3 +146,22 @@ export function isUnprivilegedChild() {
   }
   return true;
 }
+
+/**
+ * For ONE test whose observable is a permission refusal. Call it first in the
+ * test body with the test's exact name:
+ *
+ *   if (measuredAsUnprivileged("<this test's name>", import.meta.url)) return;
+ *
+ * Not root: returns false and the body runs here, where permissions hold.
+ * Root: re-runs exactly that test in a child `node --test` as an unprivileged
+ * uid (runArmsAs: it must come back ok by name), and returns true — the body
+ * already ran, measured, in the child. No such uid: throws HARNESS. Never a skip.
+ */
+export function measuredAsUnprivileged(name, fileUrl, opts = {}) {
+  const who = unprivileged();
+  if (who.already) return false;
+  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  runArmsAs(who, fileUrl, [name], { ...opts, extraArgs: [`--test-name-pattern=${esc}`, ...(opts.extraArgs || [])] });
+  return true;
+}
