@@ -460,7 +460,11 @@ reproduces on `7004ab02` unless it says otherwise; none is a regression. The
 verifier's attack files are not in this tree; the reproductions are written
 out. V7-N1, V7-N2 and F3's list were here until 2026-12-18 (above).
 
-- **A2, a named grader directory the employee can write** (on `7004ab02` even
+- **A2, a named grader directory the employee can write** (2026-12-18: refused
+  when the participant runs as another uid that can write it; under the same
+  uid the PASS says so; a grader changed after `stwin start` is refused.
+  Guard: `test/attack/a-grader-the-employee-can-write-is-not-machine-owned.test.js`.
+  As measured before:) (on `7004ab02` even
   the unnamed form PASSes). `STWIN_GRADER_ROOTS` names a directory; the
   mission overwrites the grader there with `process.exit(0)` and delivers
   nothing: PASS. morning names its own `lib/`, which a same-user employee can

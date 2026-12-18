@@ -678,8 +678,8 @@ stwin `test/attack/an-installed-tool-is-not-a-machine-owned-grader.test.js`.
   `node_modules/@sessiontwin/morning/lib/typed-verifier.js` and a
   grader in a plain operator directory are still accepted. Measured at the grader-form check,
   not as a forged verdict end to end. Mutation: with the change stashed, the
-  three refusals go red. A2 (the named directory is writable by the employee)
-  is not touched by this and stays open.
+  three refusals go red. A2, the named directory writable by the employee, is
+  a separate item (*Narrowed by the fleet (2026-12-18)*).
 - **V7-N1, H2's HEAD run ended by exit 0: CLOSED, already refused.** All four
   exit-0 endings tried (the `NODE_TEST_CONTEXT` exit at the top of a base test
   file, a timer that exits 0 after the tests are declared, a never-settling red
@@ -693,11 +693,25 @@ stwin `test/attack/an-installed-tool-is-not-a-machine-owned-grader.test.js`.
 
 ## Narrowed by the fleet (2026-12-18)
 
-Five parallel lanes, each on its own branch, merged in
+Six parallel lanes, each on its own branch, merged in
 `claude/fleet-integration`. Each fix has a guard that goes red with the fix
 reverted alone. NARROWED means the case named is refused and a stated
 residual is still open; nothing here is called closed that is not.
 
+- **A2, a grader the employee can write: CLOSED across uids, NARROWED under
+  the same uid.** The grader-form check refuses a grader-owned directory (and
+  every directory above it and entry below it) that a participant running as
+  another uid can write. Under the same-uid posture
+  (`STWIN_ALLOW_SAME_UID_PARTICIPANT=1`) the PASS stays but carries
+  `graderWritable` and says the employee could have rewritten its grader.
+  `stwin start` and fleet start record a digest of the grader directory before
+  any participant runs, and a grader changed after that is refused (TOCTOU
+  narrowed to the window before start). morning's Docker image already runs
+  the participant as `node` over a root-owned `lib/`, so nothing there is
+  flagged. Open: same uid is still the employee writing its own grader, said
+  on the verdict rather than refused. Guards: stwin
+  `test/attack/a-grader-the-employee-can-write-is-not-machine-owned.test.js`
+  and `packages/stwin/test/fleet/a-fleet-grader-changed-after-start-is-not-a-pass.test.js`.
 - **W2-B-3, product code disarms the assertion: NARROWED.** Every node
   process of a graded command preloads a guard (`--require`, through
   `NODE_OPTIONS`) that locks `node:assert` and `node:assert/strict`
@@ -764,7 +778,10 @@ written out here.
 
 The exam:
 
-- **A2, a named grader directory the employee's account can write** (also
+- **A2, a named grader directory the employee's account can write**
+  (CLOSED for a participant on another uid and NARROWED under the same-uid
+  posture on 2026-12-18: see *Narrowed by the fleet (2026-12-18)*. As
+  measured before:) (also
   open on `7004ab02`, where even the unnamed form graded PASS). A machine-owned
   grader is accepted from any directory the operator names in
   `STWIN_GRADER_ROOTS`. Reproduction: name a directory, put a `path-exists`
