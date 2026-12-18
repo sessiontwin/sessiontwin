@@ -252,11 +252,20 @@ measured are in [`plugin/README.md`](plugin/README.md#install).
   runtime before they run.
 - **Cursor:** `hooks install` also writes `.cursor/hooks.json`. Governed Cursor
   runs are not claimed for this release: no observation of one ships with it.
-- **Codex CLI and Gemini CLI:** ungoverned by construction. Adapters exist, but
-  these tools have no hooks, so stwin cannot stop an action they take, and they
-  are not offered as governed workers. All it can do for them is refuse "done"
-  until your command passes. No run against a live Codex or Gemini binary is
+  The done gate, which is not tool-call governance, now runs there through
+  Cursor's `stop` hook (`plugin/.cursor-plugin`): a failing bar sends the agent
+  back to work with a follow-up message. No Cursor install or live run is
   recorded.
+- **Codex CLI and Gemini CLI:** ungoverned by construction for tool calls.
+  `stwin hooks install` does not route their tool calls, so stwin cannot stop an
+  action they take, and they are not offered as governed workers. Both now end a
+  turn through a hook (Codex `Stop`, Gemini `AfterAgent`), and the done gate
+  runs there: the plugin ships a Codex package (`plugin/.codex-plugin`) and a
+  Gemini CLI extension (`plugin/engines/gemini`), which refuse "done" until your
+  command passes. The CLIs installed them (codex-cli 0.179.0, gemini 0.74.1,
+  2026-12-18); no run against a live Codex or Gemini session is recorded.
+- **GitHub Copilot CLI:** the same done gate and nothing more (`plugin/plugin.json`,
+  `Stop` hook). Copilot CLI 1.0.128 installed it; no live session is recorded.
 
 `stwin run --failover` takes a list of agents to try in order. Handing a mission
 from one vendor's agent to another is proven by construction, not by observation:

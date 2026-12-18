@@ -1,0 +1,38 @@
+{
+  "description": "stwin done gate: Stop and SubagentStop refuse 'done' until the bar committed in the session's base passes on a clean copy of the work. SessionStart records that base. (Codex CLI: the same gate, run with --engine codex.)",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"node\" \"${CLAUDE_PLUGIN_ROOT}/hooks/gate-hook.mjs\" --engine codex",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"node\" \"${CLAUDE_PLUGIN_ROOT}/hooks/gate-hook.mjs\" --engine codex",
+            "timeout": 2100
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"node\" \"${CLAUDE_PLUGIN_ROOT}/hooks/gate-hook.mjs\" --engine codex",
+            "timeout": 2100
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "sessiontwin-verify",
+  "version": "0.1.0",
+  "description": "Done gate for Gemini CLI. An AfterAgent hook refuses 'done' until the bar you committed (.stwin/done-when) passes on a clean copy of the work; every verdict gets a hash-chained receipt in .stwin/receipts. See KNOWN-LIMITS.",
+  "mcpServers": {
+    "stwin": {
+      "command": "node",
+      "args": [
+        "${extensionPath}${/}plugin${/}mcp${/}server.mjs"
+      ],
+      "cwd": "${workspacePath}"
+    }
+  }
+}

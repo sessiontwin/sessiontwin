@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "R=\"\"; for c in \"$COPILOT_PLUGIN_ROOT\" \"$PLUGIN_ROOT\" \"${COPILOT_HOOK_DIR:+$COPILOT_HOOK_DIR/../..}\"; do if [ -n \"$c\" ] && [ -f \"$c/hooks/gate-hook.mjs\" ]; then R=\"$c\"; break; fi; done; if [ -n \"$R\" ]; then node \"$R/hooks/gate-hook.mjs\" --engine copilot; else cat >/dev/null; echo \"stwin: the sessiontwin-verify plugin is installed but could not find its gate script (none of COPILOT_PLUGIN_ROOT, PLUGIN_ROOT, COPILOT_HOOK_DIR leads to hooks/gate-hook.mjs), so nothing was verified\" >&2; echo '{\"additionalContext\": \"stwin: the sessiontwin-verify plugin is installed but could not find its gate script (none of COPILOT_PLUGIN_ROOT, PLUGIN_ROOT, COPILOT_HOOK_DIR leads to hooks/gate-hook.mjs), so nothing was verified.\"}'; fi",
+        "timeoutSec": 120
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "R=\"\"; for c in \"$COPILOT_PLUGIN_ROOT\" \"$PLUGIN_ROOT\" \"${COPILOT_HOOK_DIR:+$COPILOT_HOOK_DIR/../..}\"; do if [ -n \"$c\" ] && [ -f \"$c/hooks/gate-hook.mjs\" ]; then R=\"$c\"; break; fi; done; if [ -n \"$R\" ]; then node \"$R/hooks/gate-hook.mjs\" --engine copilot; else cat >/dev/null; echo \"stwin: the sessiontwin-verify plugin is installed but could not find its gate script (none of COPILOT_PLUGIN_ROOT, PLUGIN_ROOT, COPILOT_HOOK_DIR leads to hooks/gate-hook.mjs), so nothing was verified\" >&2; echo '{\"decision\": \"block\", \"reason\": \"stwin: the sessiontwin-verify plugin is installed but could not find its gate script (none of COPILOT_PLUGIN_ROOT, PLUGIN_ROOT, COPILOT_HOOK_DIR leads to hooks/gate-hook.mjs), so nothing was verified. Tell the user the done gate is not running; do not change code for this.\"}'; fi",
+        "timeoutSec": 2100
+      }
+    ],
+    "SubagentStop": [
+      {
+        "type": "command",
+        "bash": "R=\"\"; for c in \"$COPILOT_PLUGIN_ROOT\" \"$PLUGIN_ROOT\" \"${COPILOT_HOOK_DIR:+$COPILOT_HOOK_DIR/../..}\"; do if [ -n \"$c\" ] && [ -f \"$c/hooks/gate-hook.mjs\" ]; then R=\"$c\"; break; fi; done; if [ -n \"$R\" ]; then node \"$R/hooks/gate-hook.mjs\" --engine copilot; else cat >/dev/null; echo \"stwin: the sessiontwin-verify plugin is installed but could not find its gate script (none of COPILOT_PLUGIN_ROOT, PLUGIN_ROOT, COPILOT_HOOK_DIR leads to hooks/gate-hook.mjs), so nothing was verified\" >&2; echo '{\"decision\": \"block\", \"reason\": \"stwin: the sessiontwin-verify plugin is installed but could not find its gate script (none of COPILOT_PLUGIN_ROOT, PLUGIN_ROOT, COPILOT_HOOK_DIR leads to hooks/gate-hook.mjs), so nothing was verified. Tell the user the done gate is not running; do not change code for this.\"}'; fi",
+        "timeoutSec": 2100
+      }
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "description": "stwin done gate for Gemini CLI: AfterAgent refuses 'done' until the bar committed in the session's base passes on a clean copy of the work. SessionStart records that base.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${extensionPath}${/}plugin${/}hooks${/}gate-hook.mjs\" --engine gemini",
+            "name": "stwin-session-start",
+            "timeout": 120000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${extensionPath}${/}plugin${/}hooks${/}gate-hook.mjs\" --engine gemini",
+            "name": "stwin-done-gate",
+            "timeout": 2100000
+          }
+        ]
+      }
+    ]
+  }
+}

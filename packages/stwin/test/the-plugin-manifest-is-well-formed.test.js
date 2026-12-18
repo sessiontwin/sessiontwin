@@ -421,3 +421,100 @@ describe("each rule fails on its planted defect", () => {
     assert.deepEqual(damaged(HMAP, set('"node" "${CLAUDE_PLUGIN_ROOT}/hooks/./gate-hook.mjs"')), []);
   });
 });
+
+// ---------------------------------------------------------------------------
+// EVERY ENGINE'S MANIFEST AGREES. One plugin root carries a manifest per
+// engine: .claude-plugin (Claude Code), .codex-plugin (Codex CLI), a root
+// plugin.json (GitHub Copilot CLI) and engines/gemini (Gemini CLI, moved to the
+// public tree's root by tools/release/gemini-extension-root.mjs). They must
+// name the same plugin at the same version, every hook must run the one gate
+// script with that engine's --engine (none for Claude), only the gate's events
+// may be hooked, and every file a manifest names must exist.
+
+const ENGINE_MANIFESTS = [
+  { engine: "claude", manifest: ".claude-plugin/plugin.json", hooksKey: "hooks", flag: null, events: ["SessionStart", "Stop", "SubagentStop"] },
+  { engine: "codex", manifest: ".codex-plugin/plugin.json", hooksKey: "hooks", flag: "codex", events: ["SessionStart", "Stop", "SubagentStop"] },
+  { engine: "copilot", manifest: "plugin.json", hooksKey: "hooks", flag: "copilot", events: ["SessionStart", "Stop", "SubagentStop"] },
+  { engine: "gemini", manifest: "engines/gemini/gemini-extension.json", hooks: "engines/gemini/hooks.json", flag: "gemini", events: ["SessionStart", "AfterAgent"] },
+  { engine: "cursor", manifest: ".cursor-plugin/plugin.json", hooksKey: "hooks", flag: "cursor", events: ["sessionStart", "stop"] },
+];
+
+function hookCommandsOf(doc) {
+  const out = [];
+  for (const [event, groups] of Object.entries(doc.hooks || {})) {
+    for (const g of groups) {
+      if (Array.isArray(g.hooks)) for (const h of g.hooks) out.push({ event, cmd: h.command });
+      else out.push({ event, cmd: g.bash ?? g.command });
+    }
+  }
+  return out;
+}
+
+function engineProblems(pluginRoot) {
+  const problems = [];
+  const claude = readJson(join(pluginRoot, ".claude-plugin", "plugin.json"));
+  for (const e of ENGINE_MANIFESTS) {
+    const where = `${e.engine} (${e.manifest})`;
+    const file = join(pluginRoot, e.manifest);
+    if (!existsSync(file)) { problems.push(`${where}: missing`); continue; }
+    const m = readJson(file);
+    if (m.name !== claude.name) problems.push(`${where}: name ${m.name} is not ${claude.name}`);
+    if (m.version !== claude.version) problems.push(`${where}: version ${m.version} is not ${claude.version}`);
+    for (const k of ["skills", "mcpServers", "hooks"]) {
+      if (typeof m[k] === "string" && !existsSync(join(pluginRoot, m[k]))) problems.push(`${where}: ${k} ${m[k]} does not exist`);
+    }
+    const hooksFile = e.hooks ? join(pluginRoot, e.hooks) : join(pluginRoot, m[e.hooksKey] || "");
+    if (!existsSync(hooksFile) || !statSync(hooksFile).isFile()) { problems.push(`${where}: no hooks file`); continue; }
+    const cmds = hookCommandsOf(readJson(hooksFile));
+    const events = [...new Set(cmds.map((c) => c.event))].sort();
+    if (JSON.stringify(events) !== JSON.stringify([...e.events].sort())) problems.push(`${where}: hooks ${events.join(",")}, expected ${e.events.join(",")}`);
+    for (const { event, cmd } of cmds) {
+      if (!/gate-hook\.mjs"/.test(cmd || "")) problems.push(`${where}: ${event} does not run gate-hook.mjs`);
+      const flag = (cmd || "").match(/--engine ([a-z]+)/)?.[1] ?? null;
+      if (flag !== e.flag) problems.push(`${where}: ${event} runs --engine ${flag}, expected ${e.flag}`);
+    }
+  }
+  return problems;
+}
+
+describe("every engine's manifest agrees", () => {
+  const PLUGIN_ROOT = join(ROOT, "plugin");
+  it("every engine's manifest agrees, in this repository", () => {
+    assert.deepEqual(engineProblems(PLUGIN_ROOT), []);
+  });
+
+  const planted = (edit) => {
+    const copy = mkdtempSync(join(tmpdir(), "stwin-engines-"));
+    try {
+      cpSync(PLUGIN_ROOT, copy, { recursive: true });
+      edit(copy);
+      return engineProblems(copy);
+    } finally { rmSync(copy, { recursive: true, force: true }); }
+  };
+  const editJson = (copy, rel, fn) => { const p = join(copy, rel); const d = readJson(p); fn(d); writeFileSync(p, JSON.stringify(d)); };
+
+  it("a version that drifted", () => {
+    const p = planted((c) => editJson(c, ".codex-plugin/plugin.json", (d) => { d.version = "9.9.9"; }));
+    assert.ok(p.some((x) => /codex .*version 9\.9\.9/.test(x)), p.join("\n"));
+  });
+  it("a hook that lost its --engine", () => {
+    const p = planted((c) => editJson(c, "engines/gemini/hooks.json", (d) => { d.hooks.AfterAgent[0].hooks[0].command = d.hooks.AfterAgent[0].hooks[0].command.replace(" --engine gemini", ""); }));
+    assert.ok(p.some((x) => /gemini .*AfterAgent runs --engine null, expected gemini/.test(x)), p.join("\n"));
+  });
+  it("a Claude hook that gained an --engine", () => {
+    const p = planted((c) => editJson(c, ".claude-plugin/hooks.json", (d) => { d.hooks.Stop[0].hooks[0].command += " --engine codex"; }));
+    assert.ok(p.some((x) => /claude .*Stop runs --engine codex, expected null/.test(x)), p.join("\n"));
+  });
+  it("a tool-call hook added to an engine", () => {
+    const p = planted((c) => editJson(c, "engines/copilot/hooks.json", (d) => { d.hooks.PreToolUse = d.hooks.Stop; }));
+    assert.ok(p.some((x) => /copilot .*hooks .*PreToolUse/.test(x)), p.join("\n"));
+  });
+  it("a manifest path that names nothing", () => {
+    const p = planted((c) => editJson(c, "plugin.json", (d) => { d.mcpServers = "./engines/copilot/gone.json"; }));
+    assert.ok(p.some((x) => /copilot .*mcpServers .*does not exist/.test(x)), p.join("\n"));
+  });
+  it("a missing engine manifest", () => {
+    const p = planted((c) => rmSync(join(c, ".codex-plugin", "plugin.json")));
+    assert.ok(p.some((x) => /codex .*missing/.test(x)), p.join("\n"));
+  });
+});
