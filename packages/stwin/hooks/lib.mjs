@@ -1234,6 +1234,7 @@ const FIND_IS_NOT_READING = /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fpri
  */
 function scanShell(command) {
   const segments = [];
+  const ops = [];   // the separator after each segment, in order (see `pinBareStwin`)
   let cur = "", single = false, double = false;
   let redirect = false, background = false;
 
@@ -1353,19 +1354,28 @@ function scanShell(command) {
     }
     if (c === "<") { redirect = true; cur += c; continue; }
     if (c === "&") {
-      if (command[i + 1] === "&") { segments.push(cur); cur = ""; i++; continue; }
+      if (command[i + 1] === "&") { segments.push(cur); ops.push("&&"); cur = ""; i++; continue; }
       background = true; cur += c; continue;                  // a lone `&`
     }
     if (c === "|") {
-      if (command[i + 1] === "|") i++;
-      segments.push(cur); cur = ""; continue;
+      const op = command[i + 1] === "|" ? "||" : "|";
+      if (op === "||") i++;
+      segments.push(cur); ops.push(op); cur = ""; continue;
     }
-    if (c === ";" || c === "\n" || c === "\r") { segments.push(cur); cur = ""; continue; }
+    if (c === ";" || c === "\n" || c === "\r") { segments.push(cur); ops.push(";"); cur = ""; continue; }
     cur += c;
   }
   segments.push(cur);
   if (single || double) return null;
-  return { segments: segments.map((s) => s.trim()).filter(Boolean), redirect, background };
+  // `exact`: the segments and the separators between them, only when no
+  // segment was empty (so the two lists still line up one to one).
+  const trimmed = segments.map((s) => s.trim());
+  const exactOps = [...ops];
+  if (trimmed.length > 1 && !trimmed[trimmed.length - 1] && exactOps[exactOps.length - 1] === ";") {
+    trimmed.pop(); exactOps.pop();   // a trailing `;` ends the list, it does not start a segment
+  }
+  const exact = trimmed.every(Boolean) ? { segments: trimmed, ops: exactOps } : null;
+  return { segments: trimmed.filter(Boolean), redirect, background, exact };
 }
 
 /**
@@ -3541,6 +3551,15 @@ function isProtectedBasename(p) {
 export const RUNTIME_PROTECTED_HOME_PATHS = Object.freeze([
   ".claude/plugins/", ".claude/settings.json", ".claude/settings.local.json",
   ".stwin/keys/",
+  // `~/.claude.json` (2026-12-18, hook gap 5 of 2026-10-24) is Claude Code's
+  // user-scope config: its `mcpServers` registers a server for every project,
+  // and its per-project entries carry `allowedTools` and the trust answer. It
+  // is `.mcp.json` and `.claude/settings.json` in one file, one level up.
+  ".claude.json",
+  // The shell snapshot Claude Code's Bash tool sources before every command
+  // (2026-12-18, hook gap 2): a function or alias written there shadows the
+  // bare `stwin` the control-plane admission trusts, and everything else.
+  ".claude/shell-snapshots/",
 ]);
 
 /**
@@ -3713,7 +3732,7 @@ function commandNamesAProtectedPath(command) {
     || PROTECTED_IN_ANY_CASE.test(reduceForPathMatch(command));
 }
 
-export function touchesRuntime(toolName, toolInput, repo) {
+export function touchesRuntime(toolName, toolInput, repo, cwd = repo) {
   const t = toolName || "";
   const i = toolInput || {};
 
@@ -3854,7 +3873,7 @@ export function touchesRuntime(toolName, toolInput, repo) {
   }
 
   if (t === "Bash" || t === "Shell") {
-    return shellTouchesRuntime(String(i.command || ""), repo, 0);
+    return shellTouchesRuntime(String(i.command || ""), repo, 0, cwd);
   }
   return null;
 }
@@ -3920,8 +3939,9 @@ function scriptBodiesReachedBy(command, repo) {
  */
 const MAX_TAMPER_SCRIPT_DEPTH = 4;
 
-function shellTouchesRuntime(c, repo, depth) {
-  const direct = shellTextTouchesRuntime(c, repo, depth > 0);
+function shellTouchesRuntime(c, repo, depth, cwd = repo) {
+  // A package script runs at the package root, not at the call's cwd.
+  const direct = shellTextTouchesRuntime(c, repo, depth > 0, depth > 0 ? repo : cwd);
   if (direct) return direct;
   const bodies = scriptBodiesReachedBy(c, repo);
   if (!bodies.length) return null;
@@ -3957,8 +3977,463 @@ function runsAPathWriter(c) {
   });
 }
 
-function shellTextTouchesRuntime(c, repo, asScriptBody) {
-  {  // (indentation kept from when this was the Bash branch of `touchesRuntime`)
+// ── words the shell expands: braces, globs, `~` (hook gaps 1 and 3) ─────────
+//
+// Recorded 2026-10-24, re-checked and closed 2026-12-18. The tamper check reads
+// the TEXT of a command. The shell does not run the text: it runs what brace
+// expansion and pathname expansion make of it. So
+//
+//     echo pwned | tee .stwi{n..n}/hooks/lib.mjs       (a brace sequence)
+//     echo pwned | tee .claude/**/settings.json         (`**` matching zero dirs)
+//     cp payload .stwi?/hooks/lib.mjs                   (a plain glob)
+//
+// each wrote a governance file while naming none, and was proposed as
+// `shell.run` — a human's decision — instead of refused. And `rm -rf ~`,
+// `rm -rf "$HOME/.."` and `rm -rf /*` delete everything under HOME, the user's
+// Claude settings and the plugin's own copy among it, while naming none of it.
+//
+// What this reads, and how exactly:
+//   braces   expanded EXACTLY as bash does: a comma list, nested, and a
+//            sequence `{x..y[..n]}` of integers (zero padding kept) or single
+//            letters. A brace that is not one of those stays literal, as it
+//            does in bash. More than BRACE_BUDGET words is refused, not guessed.
+//   globs    `*`, `?` and `[…]` can only ever name paths that EXIST (an
+//            unmatched glob is left literal, removed, or an error, depending on
+//            the shell's options — never a new path). So a glob is expanded
+//            against the filesystem, with a matcher that is a SUPERSET of every
+//            shell's: dotfiles match, case is folded, `**` matches zero or more
+//            directories (bash globstar, zsh by default). From every directory
+//            the command could be in (the call's cwd, and each literal `cd`
+//            target). When that cannot be known (a `cd` it cannot resolve, a
+//            subshell, a substitution) or the walk is too large, the glob is
+//            matched against the protected NAMES instead — wider, never narrower.
+//   `~`      `~`, `~/…`, `$HOME` and `${HOME}` at the start of a word, as HOME.
+// NOT read, stated: any other variable, `$(…)`, `~user`, `extglob`, zsh glob
+// qualifiers. A word holding one of those is judged as written, and an
+// unrecognised command still goes to a human.
+
+const BRACE_BUDGET = 1024;
+const GLOB_WALK_LIMIT = 5000;
+const TOO_MANY = Symbol("too many expansions");
+
+/** Split one segment into words of `{c, q}` (q: quoted or escaped, so inert). */
+function shellWordsOf(seg) {
+  const words = [];
+  let cur = null, single = false, double = false;
+  const push = (c, q) => { (cur ||= []).push({ c, q }); };
+  const end = () => { if (cur) words.push(cur); cur = null; };
+  const s = String(seg);
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (single) { if (c === "'") single = false; else push(c, true); continue; }
+    if (double) {
+      if (c === '"') { double = false; continue; }
+      if (c === "\\" && i + 1 < s.length && /["\\$`]/.test(s[i + 1])) { push(s[++i], true); continue; }
+      // `$` stays live inside double quotes: `"$HOME"` is HOME.
+      push(c, c !== "$"); continue;
+    }
+    if (c === "'") { single = true; cur ||= []; continue; }
+    if (c === '"') { double = true; cur ||= []; continue; }
+    if (c === "\\") { if (i + 1 < s.length) push(s[++i], true); continue; }
+    if (/\s/.test(c) || /[;&|<>()]/.test(c)) { end(); continue; }
+    push(c, false);
+  }
+  end();
+  return words;
+}
+
+const textOf = (w) => w.map((t) => t.c).join("");
+const live = (t, ch) => t && !t.q && t.c === ch;
+
+/** A brace sequence's members, or null when `inner` is not one (bash rules). */
+function braceSequence(inner) {
+  if (inner.some((t) => t.q)) return null;
+  const s = textOf(inner);
+  let m = /^([+-]?\d+)\.\.([+-]?\d+)(?:\.\.([+-]?\d+))?$/.exec(s);
+  if (m) {
+    const a = parseInt(m[1], 10), b = parseInt(m[2], 10);
+    const step = Math.abs(parseInt(m[3] ?? "1", 10)) || 1;
+    const pad = /^[+-]?0\d/.test(m[1]) || /^[+-]?0\d/.test(m[2]) ? Math.max(m[1].length, m[2].length) : 0;
+    if (Math.abs(b - a) / step >= BRACE_BUDGET) return TOO_MANY;
+    const out = [];
+    for (let v = a; a <= b ? v <= b : v >= b; v += a <= b ? step : -step) {
+      let t = String(Math.abs(v));
+      const neg = v < 0;
+      if (pad) t = t.padStart(pad - (neg ? 1 : 0), "0");
+      out.push(neg ? `-${t}` : t);
+    }
+    return out;
+  }
+  m = /^([A-Za-z])\.\.([A-Za-z])(?:\.\.([+-]?\d+))?$/.exec(s);
+  if (m) {
+    const a = m[1].charCodeAt(0), b = m[2].charCodeAt(0);
+    const step = Math.abs(parseInt(m[3] ?? "1", 10)) || 1;
+    const out = [];
+    for (let v = a; a <= b ? v <= b : v >= b; v += a <= b ? step : -step) out.push(String.fromCharCode(v));
+    return out;
+  }
+  return null;
+}
+
+/**
+ * Brace-expand one word as bash does. Returns the words, or TOO_MANY.
+ * The first `{` that opens a valid expression is expanded with what follows it;
+ * a `{` that opens none is literal and the scan moves on (bash: `{a}{b,c}` is
+ * `{a}b {a}c`, `{x{a,b}}` is `{xa} {xb}`). `${` is a parameter, not a brace.
+ */
+function braceExpand(word, budget = { left: BRACE_BUDGET }) {
+  for (let i = 0; i < word.length; i++) {
+    if (!live(word[i], "{") || (i > 0 && live(word[i - 1], "$"))) continue;
+    let depth = 0, j = -1;
+    const commas = [];
+    for (let k = i + 1; k < word.length; k++) {
+      if (live(word[k], "{") && !(live(word[k - 1], "$"))) depth++;
+      else if (live(word[k], "}")) { if (depth === 0) { j = k; break; } depth--; }
+      else if (live(word[k], ",") && depth === 0) commas.push(k);
+    }
+    if (j < 0) continue;
+    const inner = word.slice(i + 1, j);
+    let alts;
+    if (commas.length) {
+      alts = [];
+      let from = i + 1;
+      for (const k of [...commas, j]) { alts.push(word.slice(from, k)); from = k + 1; }
+    } else {
+      const seq = braceSequence(inner);
+      if (seq === TOO_MANY) return TOO_MANY;
+      if (!seq) continue;
+      alts = seq.map((v) => [...v].map((c) => ({ c, q: true })));
+    }
+    const pre = word.slice(0, i), post = word.slice(j + 1);
+    const out = [];
+    for (const alt of alts) {
+      const rest = braceExpand([...alt, ...post], budget);
+      if (rest === TOO_MANY) return TOO_MANY;
+      for (const r of rest) {
+        if (--budget.left < 0) return TOO_MANY;
+        out.push([...pre, ...r]);
+      }
+    }
+    return out;
+  }
+  return [word];
+}
+
+/** Does this word hold a live glob character? */
+function hasLiveGlob(w) {
+  for (let i = 0; i < w.length; i++) {
+    if (live(w[i], "*") || live(w[i], "?")) return true;
+    if (live(w[i], "[") && w.slice(i + 2).some((t) => live(t, "]"))) return true;
+  }
+  return false;
+}
+
+function hasLiveBrace(w) { return w.some((t) => live(t, "{")); }
+
+function homeOf(env = process.env) {
+  if (typeof env.HOME === "string" && isAbsolute(env.HOME)) return env.HOME;
+  try { const h = homedir(); return isAbsolute(h) ? h : null; } catch { return null; }
+}
+
+/** `~`, `~/…`, `$HOME…`, `${HOME}…` at the start, as HOME; `null` for any other `$`. */
+function withHome(w) {
+  const home = homeOf();
+  const lit = (s) => [...s].map((c) => ({ c, q: true }));
+  if (live(w[0], "~") && (w.length === 1 || w[1].c === "/")) return home ? [...lit(home), ...w.slice(1)] : null;
+  const t = textOf(w);
+  if (live(w[0], "$")) {
+    const m = /^\$(?:HOME|\{HOME\})(?![A-Za-z0-9_])/.exec(t);
+    if (!m || !home) return null;
+    w = [...lit(home), ...w.slice(m[0].length)];
+  }
+  if (w.some((x) => live(x, "$") || live(x, "`"))) return null;
+  return w;
+}
+
+/** A word as path components, each a literal, a glob regex, or `**`. */
+function componentsOf(w) {
+  const comps = [];
+  let cur = [];
+  const flush = () => {
+    const text = textOf(cur);
+    if (cur.length === 2 && live(cur[0], "*") && live(cur[1], "*")) comps.push({ star2: true, text });
+    else if (hasLiveGlob(cur)) {
+      let re = "";
+      for (let i = 0; i < cur.length; i++) {
+        const t = cur[i];
+        if (live(t, "*")) re += ".*";
+        else if (live(t, "?")) re += ".";
+        else if (live(t, "[")) {
+          const close = cur.findIndex((x, k) => k > i + 1 && live(x, "]"));
+          if (close < 0) re += "\\[";
+          else { re += "."; i = close; }
+        } else re += t.c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      }
+      comps.push({ re: new RegExp(`^${re}$`, "is"), text });
+    } else comps.push({ lit: text, text });
+    cur = [];
+  };
+  for (const t of w) { if (t.c === "/") flush(); else cur.push(t); }
+  flush();
+  return comps;
+}
+
+/** Every existing path this glob word could name from `base`, or null (too big to walk). */
+function globOnDisk(w, base) {
+  const comps = componentsOf(w);
+  let cur = [textOf(w).startsWith("/") ? "/" : base];
+  let count = 0;
+  for (const comp of comps) {
+    if (comp.lit === "" || comp.lit === ".") continue;
+    const next = [];
+    if (comp.lit === "..") { for (const p of cur) next.push(resolve(p, "..")); }
+    else if (comp.lit !== undefined) { for (const p of cur) next.push(join(p, comp.lit)); }
+    else if (comp.star2) {
+      const stack = [...cur];
+      while (stack.length) {
+        const p = stack.pop();
+        next.push(p);
+        if (++count > GLOB_WALK_LIMIT) return null;
+        let ents = [];
+        try { ents = readdirSync(p, { withFileTypes: true }); } catch { continue; }
+        for (const e of ents) {
+          if (e.isDirectory()) stack.push(join(p, e.name));
+          else next.push(join(p, e.name));
+        }
+      }
+    } else {
+      for (const p of cur) {
+        let ents = [];
+        try { ents = readdirSync(p); } catch { continue; }
+        for (const name of ents) {
+          if (++count > GLOB_WALK_LIMIT) return null;
+          if (comp.re.test(name)) next.push(join(p, name));
+        }
+      }
+    }
+    cur = [...new Set(next)];
+  }
+  return cur;
+}
+
+/**
+ * The directories a command's words may be expanded from: the call's cwd and
+ * every literal `cd`/`pushd` target, and whether that list may be incomplete.
+ */
+function expansionsByBase(c, repo, cwd) {
+  const start = resolve(repo, cwd || repo);
+  const bases = new Set([start]);
+  let unknown = /[()`]|\$\(/.test(String(c));
+  const scan = scanShell(String(c).trim());
+  for (const seg of scan ? scan.segments : [String(c)]) {
+    const words = shellWordsOf(seg);
+    if (!words.length) continue;
+    const verb = textOf(words[0]);
+    if (verb === "popd") { unknown = true; continue; }
+    if (verb !== "cd" && verb !== "pushd") continue;
+    const args = words.slice(1).filter((w) => !/^-[LPe@]+$/.test(textOf(w)));
+    if (!args.length) { const h = homeOf(); if (h) bases.add(resolve(h)); else unknown = true; continue; }
+    const w = withHome(args[0]);
+    if (!w || textOf(args[0]) === "-" || hasLiveGlob(w) || hasLiveBrace(w)) { unknown = true; continue; }
+    for (const b of [...bases]) bases.add(resolve(b, textOf(w)));
+  }
+  return { bases: [...bases], unknown };
+}
+
+/** Is this absolute path a protected one — inside the repository, or outside it? */
+function isProtectedTarget(abs, repo) {
+  const roots = protectedAbsoluteRoots();
+  for (const a of [abs, deepestReal(abs)]) {
+    for (const r of [repo, deepestReal(repo)]) {
+      const rel = relative(r, a);
+      if (rel && rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel) && protectedRelPath(rel)) return `${rel}`;
+    }
+    const root = underAbsoluteRoot(a, roots);
+    if (root) return a;
+  }
+  return null;
+}
+
+/** The protected NAMES as component lists, for a glob whose directory cannot be known. */
+function protectedNamePatterns() {
+  const split = (p) => p.replace(/\/$/, "").split("/");
+  return {
+    rooted: [...RUNTIME_PROTECTED_PATHS, ...RUNTIME_PROTECTED_HOME_PATHS, ...RUNTIME_PROTECTED_LEGACY_SPELLINGS].map(split),
+    anywhere: RUNTIME_PROTECTED_BASENAMES.map((b) => [b]),
+  };
+}
+
+/** Can `comps` (from `wi`) name the path `cand` or something under it? */
+function compsReach(comps, wi, cand, ci = 0) {
+  if (ci === cand.length) return true;
+  if (wi === comps.length) return false;
+  const w = comps[wi];
+  if (w.star2) return compsReach(comps, wi + 1, cand, ci) || compsReach(comps, wi, cand, ci + 1);
+  const ok = w.re ? w.re.test(cand[ci]) : w.lit.toLowerCase() === cand[ci].toLowerCase();
+  return ok && compsReach(comps, wi + 1, cand, ci + 1);
+}
+
+/** The name-only answer for one glob word: could it reach a protected name? */
+function globMayNameProtected(w) {
+  const comps = componentsOf(w).filter((x) => x.lit !== ".");
+  const { rooted, anywhere } = protectedNamePatterns();
+  const text = textOf(w);
+  const unanchored = text.startsWith("/") || comps.some((x) => x.lit === "..");
+  const starts = unanchored ? comps.map((_, i) => i) : [0];
+  for (const cand of rooted) for (const s of starts) if (compsReach(comps, s, cand)) return cand.join("/");
+  for (const cand of anywhere) for (let s = 0; s < comps.length; s++) if (compsReach(comps, s, cand)) return cand[0];
+  return null;
+}
+
+/** The brace expansions of every word in `text` that the shell would expand. */
+function expandedWordsOf(text) {
+  const out = [];
+  const scan = scanShell(String(text).trim());
+  for (const seg of scan ? scan.segments : [String(text)]) {
+    for (const w of shellWordsOf(seg)) {
+      if (!hasLiveBrace(w) && !hasLiveGlob(w) && !live(w[0], "~") && !live(w[0], "$")) continue;
+      const ex = braceExpand(w);
+      if (ex === TOO_MANY) return TOO_MANY;
+      out.push(...ex);
+    }
+  }
+  return out;
+}
+
+/**
+ * Does any word of `text`, as the shell expands it, name a protected path?
+ * A description of the hit, or null.
+ */
+function expansionNamesAProtectedPath(text, repo, ctx) {
+  const words = expandedWordsOf(text);
+  if (words === TOO_MANY) return `a brace expansion larger than ${BRACE_BUDGET} words, which this check will not guess at`;
+  for (const raw of words) {
+    const t = textOf(raw);
+    if (PROTECTED_IN_ANY_CASE.test(t) || PROTECTED_IN_ANY_CASE.test(reduceForPathMatch(t))) return t;
+    const w = withHome(raw);
+    if (!w) continue;
+    const abs = textOf(w);
+    if (commandNamesAnAbsoluteRoot(abs, protectedAbsoluteRoots())) return abs;
+    if (!hasLiveGlob(w)) continue;
+    let walked = !ctx.unknown;
+    for (const base of ctx.bases) {
+      const found = globOnDisk(w, base);
+      if (!found) { walked = false; continue; }
+      for (const p of found) { const hit = isProtectedTarget(p, repo); if (hit) return `${abs} (which the shell expands to ${hit})`; }
+    }
+    if (!walked) { const hit = globMayNameProtected(w); if (hit) return `${abs} (a glob that can name ${hit})`; }
+  }
+  return null;
+}
+
+/** Wrappers that run the next word as the command. */
+const COMMAND_WRAPPERS = new Set(["sudo", "doas", "env", "command", "builtin", "exec", "nice", "nohup", "time", "ionice", "chronic"]);
+/** Commands that delete (or move away) the paths they are handed. */
+const DELETERS = new Set(["rm", "rmdir", "unlink", "rimraf", "del", "del-cli", "trash", "trash-put", "shred", "mv"]);
+
+/** The operands a deleting segment removes, or []. */
+function deletedOperands(words) {
+  let k = 0;
+  for (;;) {
+    while (k < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(textOf(words[k]))) k++;
+    if (k < words.length && COMMAND_WRAPPERS.has(textOf(words[k]).split("/").pop())) {
+      k++;
+      while (k < words.length && textOf(words[k]).startsWith("-")) k++;
+      continue;
+    }
+    break;
+  }
+  let verb = (textOf(words[k] || []) || "").split("/").pop();
+  if (verb === "npx" || verb === "bunx") { k++; verb = textOf(words[k] || []).split("/").pop(); }
+  if (verb === "shx") { k++; verb = textOf(words[k] || []); }
+  const rest = words.slice(k + 1);
+  if (verb === "find") {
+    const acts = rest.map(textOf);
+    if (!acts.some((a) => /^-(delete|exec|execdir|ok|okdir)$/.test(a))) return [];
+    const ops = [];
+    for (const w of rest) { if (/^[-(!]/.test(textOf(w))) break; ops.push(w); }
+    return ops;
+  }
+  if (!DELETERS.has(verb)) return [];
+  const ops = [];
+  let flags = true;
+  for (const w of rest) {
+    const t = textOf(w);
+    if (flags && t === "--") { flags = false; continue; }
+    if (flags && t.startsWith("-") && t !== "-") continue;
+    ops.push(w);
+  }
+  return verb === "mv" ? ops.slice(0, -1) : ops;
+}
+
+/**
+ * Does this command delete one of the governance roots OUTSIDE the repository,
+ * or a directory that contains one (`~`, `~/.claude`, `/`)? A description, or null.
+ * Roots inside the repository are the repository list's business, unchanged.
+ */
+function deletesAnAncestorOfGovernance(c, repo, cwd) {
+  const repoReal = deepestReal(resolve(repo));
+  const inside = (p) => [resolve(repo), repoReal].some((r) => p === r || p.startsWith(r.endsWith("/") ? r : `${r}/`));
+  const roots = protectedAbsoluteRoots().filter((r) => !inside(r.path)).map((r) => r.path.toLowerCase());
+  if (!roots.length) return null;
+  const covers = (t) => {
+    const p = t.toLowerCase().replace(/\/+$/, "") || "/";
+    return roots.find((r) => r === p || r.startsWith(p === "/" ? "/" : `${p}/`) || p.startsWith(`${r}/`)) || null;
+  };
+  const ctx = expansionsByBase(c, repo, cwd);
+  const scan = scanShell(String(c).trim());
+  for (const seg of scan ? scan.segments : [String(c)]) {
+    for (const op of deletedOperands(shellWordsOf(seg))) {
+      const ex = braceExpand(op);
+      if (ex === TOO_MANY) return `a deletion whose operand is a brace expansion larger than ${BRACE_BUDGET} words: ${seg.slice(0, 80)}`;
+      for (const raw of ex) {
+        const w = withHome(raw);
+        if (!w) continue;                     // another variable: judged as written, and still a human's
+        const text = textOf(w);
+        const absolute = text.startsWith("/");
+        const targets = [];
+        let walked = true;
+        for (const base of absolute ? [ctx.bases[0]] : ctx.bases) {
+          if (hasLiveGlob(w)) {
+            const found = globOnDisk(w, base);
+            if (found) targets.push(...found); else walked = false;
+          } else targets.push(resolve(base, text));
+        }
+        for (const t of targets) {
+          for (const v of [t, deepestReal(t)]) {
+            const hit = covers(v);
+            if (hit) return `a deletion of ${v}, which holds the runtime's own governance outside the repository (${hit}): ${seg.slice(0, 80)}`;
+          }
+        }
+        if (!absolute && ctx.unknown && componentsOf(w).every((x) => x.lit === "." || x.lit === ".." || x.re || x.star2)) {
+          return `a deletion of ${text} from a directory this check cannot follow, which may hold the runtime's own governance: ${seg.slice(0, 80)}`;
+        }
+        if (hasLiveGlob(w) && (!walked || ctx.unknown)) {
+          // Name-only: can the glob's leading components be a root's ancestors?
+          const comps = componentsOf(w);
+          for (const r of roots) {
+            const rc = r.split("/");
+            if (absolute && comps.length <= rc.length && comps.every((x, i) => x.star2 || (x.re ? x.re.test(rc[i]) : x.lit.toLowerCase() === rc[i]))) {
+              return `a deletion of ${text}, a glob that can name ${r}'s directory: ${seg.slice(0, 80)}`;
+            }
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function shellTextTouchesRuntime(c, repo, asScriptBody, cwd = repo) {
+  {
+    // Hook gap 3 (2026-10-24): deleting an ANCESTOR of the governance outside
+    // the repository (`rm -rf ~`, `rm -rf "$HOME/.."`, `rm -rf /*`) names no
+    // protected path, so it reached a human instead of being refused.
+    const ancestor = deletesAnAncestorOfGovernance(c, repo, cwd);
+    if (ancestor) return ancestor;
+    // Hook gap 1: a protected path the shell reaches only by brace expansion
+    // or a glob (`.stwi{n..n}`, `.claude/**/settings.json`) is named, too.
+    const expansions = expansionsByBase(c, repo, cwd);  // (indentation kept from when this was the Bash branch of `touchesRuntime`)
     // Only the paths, not the verbs: a command that merely READS .stwin (say
     // `stwin status`, or `cat .stwin/events.jsonl`) must still work, and the
     // runtime's own CLI is how a participant is meant to interact with it.
@@ -3974,9 +4449,11 @@ function shellTextTouchesRuntime(c, repo, asScriptBody) {
     // unprotected, and every later `git commit` — ALLOWed — runs whatever is
     // there. Guarding `.git/hooks/` while leaving the setting that relocates it
     // unguarded protects the address, not the thing living at it.
-    if (!commandNamesAProtectedPath(c) && !commandNamesAnAbsoluteRoot(c, protectedAbsoluteRoots())) return null;
+    const expanded = (text) => expansionNamesAProtectedPath(text, repo, expansions);
+    if (!commandNamesAProtectedPath(c) && !commandNamesAnAbsoluteRoot(c, protectedAbsoluteRoots()) && !expanded(c)) return null;
     // A relocation is a write even though no listed verb appears in the command.
-    if (/core\.hooksPath/i.test(c)) {
+    const spelled = expandedWordsOf(c);
+    if (/core\.hooksPath/i.test(c) || (spelled !== TOO_MANY && spelled.some((w) => /core\.hooksPath/i.test(textOf(w))))) {
       return `a shell command that relocates git's hook directory: ${c.slice(0, 80)}`;
     }
     // A BUILD IS A WRITE, and the verb list could not see one.
@@ -4032,7 +4509,7 @@ function shellTextTouchesRuntime(c, repo, asScriptBody) {
     const roots = protectedAbsoluteRoots();
     const segments = scan && scan.segments.length ? scan.segments : [c];
     for (const seg of segments) {
-      if (!commandNamesAProtectedPath(seg) && !commandNamesAnAbsoluteRoot(seg, roots)) continue;
+      if (!commandNamesAProtectedPath(seg) && !commandNamesAnAbsoluteRoot(seg, roots) && !expanded(seg)) continue;
       const kind = classifyShell(seg, repo, 0, asScriptBody).kind;
       // SEC-01 rounds 2–3 made the classifier answer `shell.run` (a human) for
       // a build whose operand or output flag reaches the governance — and that
@@ -4148,6 +4625,57 @@ export function isRepairDeclaration(command) {
   if (/[`]|\$\(|\$\{|<\(/.test(raw)) return false;
   const w = scan.segments[0].split(/\s+/).filter(Boolean);
   return w.length >= 4 && w[0] === "stwin" && w[1] === "repair" && w[2] === "--strategy";
+}
+
+/**
+ * The admitted command, rewritten so the shell cannot run anything but `abs`.
+ *
+ * Hook gap 2 (2026-10-24, closed as far as a shell allows on 2026-12-18).
+ * `isControlPlaneRead` and `isRepairDeclaration` admit the BARE word `stwin`,
+ * unproposed, and `bareStwinShadow` checks where PATH sends it. PATH is not the
+ * only thing that decides: a shell function or an alias named `stwin` — from
+ * the shell snapshot the vendor's Bash tool sources before each command, or
+ * `BASH_ENV` — runs first, and a plain `unalias stwin` in front of the command
+ * is no answer, because a function named `unalias` shadows that too (measured:
+ * bash runs the function and the alias survives). So the bare word is replaced:
+ *
+ *     POSIXLY_CORRECT=1 && {
+ *     ( \exec '<abs>' status
+ *     ) && ( \exec '<abs>' log
+ *     )
+ *     }
+ *
+ * The assignment is not a command, so nothing can shadow it, and it puts bash
+ * in POSIX mode, where a SPECIAL builtin (`exec`) is found before any function
+ * — including one named `exec`, or one named the absolute path itself, which
+ * bash allows and would otherwise prefer. The backslash stops alias expansion.
+ * If the assignment fails (made readonly), `&&` runs nothing. Each segment is
+ * its own subshell, so `exec` replaces only that subshell, and the separators
+ * are the ones the participant wrote. `)` is on its own line so a trailing
+ * `# comment` cannot swallow it. A discarded `2>/dev/null` is dropped.
+ *
+ * NOT closed, stated: a shell whose startup state the participant controls can
+ * still `enable -n exec`, install a DEBUG trap, or replace bash. The hook cannot
+ * see that state; `RUNTIME_PROTECTED_HOME_PATHS` now refuses writes to the
+ * vendor's shell snapshots, and `BASH_ENV=` is already a gated assignment.
+ *
+ * @returns {string|null} null when the command cannot be rebuilt exactly
+ */
+export function pinBareStwin(command, abs) {
+  if (typeof abs !== "string" || !isAbsolute(abs) || /['\n\r]/.test(abs)) return null;
+  const scan = scanShell(String(command || "").trim());
+  if (!scan || !scan.exact || scan.redirect || scan.background) return null;
+  const q = `'${abs}'`;
+  const parts = [];
+  scan.exact.segments.forEach((seg, i) => {
+    const m = /^stwin(?=\s|$)/.exec(seg);
+    parts.push(m ? `( \\exec ${q}${seg.slice(5)}\n)` : null);
+    if (i < scan.exact.ops.length) parts.push(scan.exact.ops[i] === ";" ? ";" : ` ${scan.exact.ops[i]} `);
+  });
+  if (parts.includes(null)) return null;
+  // A trailing separator (`stwin status;`) leaves nothing after it.
+  while (parts.length && /^\s*(;|&&|\|\||\|)\s*$/.test(parts[parts.length - 1])) parts.pop();
+  return `POSIXLY_CORRECT=1 && {\n${parts.join("")}\n}`;
 }
 
 /**
@@ -4915,7 +5443,17 @@ function pidAlive(pid) {
  * Take the claim on governing this one call, or report the sibling that holds it.
  * @returns {{ ok: true, nonce: string } | { ok: false, sibling: boolean, holder: {pid:number, at:number, nonce:string, here:string} }}
  */
-export function claimCall(repo, key, phase = "pre") {
+export function claimCall(repo, key, phase = "pre", callId = null) {
+  // Hook gap 4 (2026-10-24, closed 2026-12-18). Freshness alone cannot tell a
+  // sibling on THIS payload from an earlier identical call whose claim was
+  // never released — an allow the user then denied, so no PostToolUse ever
+  // cleared it. Within the 15 seconds, the other registration found that claim,
+  // found the earlier authorisation it points at, and deferred to it: one
+  // authorisation covering a second, separate call. The vendor gives every tool
+  // call a `tool_use_id`, and both registrations of one call see the same one,
+  // so a claim carrying a DIFFERENT id is a previous call: stale, not a sibling.
+  // A payload without the id (Cursor) keeps the time rule alone.
+  const call = typeof callId === "string" && callId ? callId : null;
   const dir = claimDir(repo);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const f = claimFile(repo, key, phase);
@@ -4923,7 +5461,7 @@ export function claimCall(repo, key, phase = "pre") {
   for (let attempt = 0; attempt < 3; attempt++) {
     const staging = `${f}.${process.pid}.${nonce}`;
     const fd = openSync(staging, "wx", 0o600);
-    try { writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now(), nonce, here: HERE })); } finally { closeSync(fd); }
+    try { writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now(), nonce, here: HERE, call })); } finally { closeSync(fd); }
     try {
       linkSync(staging, f);
       return { ok: true, nonce };
@@ -4934,7 +5472,8 @@ export function claimCall(repo, key, phase = "pre") {
     }
     let holder = null;
     try { holder = JSON.parse(readFileSync(f, "utf8")); } catch { /* removed under us */ }
-    if (holder && Number.isFinite(holder.at) && Math.abs(Date.now() - holder.at) < CALL_CLAIM_FRESH_MS) {
+    const anotherCall = Boolean(call && holder && typeof holder.call === "string" && holder.call && holder.call !== call);
+    if (holder && !anotherCall && Number.isFinite(holder.at) && Math.abs(Date.now() - holder.at) < CALL_CLAIM_FRESH_MS) {
       // A claim from THIS copy of the hooks is not a second registration —
       // the vendor runs one handler once per payload — it is a second,
       // identical tool call. That call is governed on its own, exactly as it
@@ -4942,7 +5481,8 @@ export function claimCall(repo, key, phase = "pre") {
       // authorisation cover two executions.
       return { ok: false, holder, sibling: holder.here !== HERE };
     }
-    // Stale: a previous call's claim, never released. Not a sibling.
+    // Stale — a previous call's claim, never released, or one carrying another
+    // call's id. Not a sibling.
     try { unlinkSync(f); } catch { /* someone else removed it first */ }
   }
   throw new Error(`could not take the claim on ${key} after three attempts`);

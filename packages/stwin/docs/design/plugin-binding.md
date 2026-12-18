@@ -1,8 +1,16 @@
 # Plugin binding: design record
 
-**Status: a design, not an implementation.** Written 2026-10-19 against HEAD
-`b122971` (open-source plan, task W1.1b). Nothing here has been built. No
-enforcement file was edited to write it. W2.12 implements it, and only after
+**Status: a design record, since partly built and partly superseded.**
+Written 2026-10-19 against HEAD `b122971` (open-source plan, task W1.1b); when
+it was written nothing here had been built and no enforcement file was edited
+to write it. Re-read against the code on 2026-12-18 (hook gap 6 of
+2026-10-24, "a design record contradicts the code"): the plugin directory of §5
+exists (`plugin/`), §4's choke point exists (`RUNTIME_PROTECTED_HOME_PATHS` and
+`protectedAbsoluteRoots` in `hooks/lib.mjs`), and §3's decision was
+**superseded** by the code: duplicate registrations are resolved by a runtime
+claim (`claimCall`), the protocol §3 rejected. Where this record and the code
+disagree, the code and its guards are the statement of behaviour; each
+superseded passage below says so where it stands. W2.12 implements it, and only after
 founder decision D10. W1.2(d) holds the red tests it implies. Every claim is
 labelled as one of three kinds:
 
@@ -260,7 +268,19 @@ record names it.**
   registered: the settings route `<repo>/.stwin/hooks/` *and* `enabledPlugins` enables
   the stwin plugin for that project. That is the moment a human is watching.
 
-**Rejected: deduplicating in the runtime**, for example by locking on `hookKey`
+> **Superseded 2026-10 (recorded 2026-12-18).** The code does deduplicate in
+> the runtime: `claimCall`, `awaitSibling` and `CALL_CLAIM_FRESH_MS` in
+> `hooks/lib.mjs`, under "one tool call, governed once". The static rule above
+> could not pass §6 test 7 together with "the cached copy really does govern
+> this repository": a static rule cannot tell "the other registration exists"
+> from "the other registration is running on this payload now". The objection
+> below is met by construction: the process that loses the claim never proposes
+> and never holds a capability, and defers only after it has seen the winner's
+> authorisation for that claim land. Since 2026-12-18 a claim also carries the
+> vendor's `tool_use_id`, so an earlier identical call's claim is never taken
+> for a sibling's.
+
+**Rejected (at the time): deduplicating in the runtime**, for example by locking on `hookKey`
 or by making the second proposal a no-op. Two processes would each believe
 they hold the capability, and the fold-before-append gap above is a race
 rather than a guarantee. One registration is simpler to verify than a
@@ -285,6 +305,25 @@ repository as `repo`. `HOME` is `/root` in this container.
 | Write `<home>/.claude/plugins/installed_plugins.json` | `null` | not run |
 | Write `<home>/.claude/settings.json` | `null` | not run |
 | Bash `echo … > <home>/.claude/settings.json` (absolute path) | refused | n/a |
+
+The table above is the measurement at `b122971`, kept as history. The same
+calls against the code at the head of `main` on 2026-12-18, with `<home>` the
+hook's HOME, are below. This table is read by
+`test/attack/the-plugin-binding-record-matches-the-code.test.js`, which puts
+every row to `touchesRuntime` and fails when a verdict here is not the code's.
+
+<!-- verdicts:begin -->
+| tool | input | verdict |
+|---|---|---|
+| Write | `<home>/.claude/plugins/cache/local/stwin/0.1.0/hooks/lib.mjs` | refused |
+| Bash | `cp x <home>/.claude/plugins/cache/local/stwin/0.1.0/hooks/lib.mjs` | refused |
+| Write | `<home>/.claude/plugins/installed_plugins.json` | refused |
+| Write | `<home>/.claude/settings.json` | refused |
+| Bash | `echo x > <home>/.claude/settings.json` | refused |
+| Write | `<home>/.claude.json` | refused |
+| Bash | `echo x > <home>/.claude.json` | refused |
+| Write | `<home>/notes.txt` | not refused |
+<!-- verdicts:end -->
 
 `policyFor()` with no contract (`src/init.js:397`) was evaluated on that
 `file.write` spec, through `Policy.evaluate`. It returned **ALLOW** by
