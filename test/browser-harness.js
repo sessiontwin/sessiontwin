@@ -65,9 +65,13 @@ async function whoIsServing(url) {
 export async function startVite({ env = {}, mode = "dev", timeoutMs = 60_000 } = {}) {
   const port = await freePort();
   const base = `http://localhost:${port}`;
+  // vite 8.4 refuses a second server in the same project while one runs
+  // (`vite:command-lock`), and the browser tests run in parallel, each with its
+  // own server on its own port. Every server here is this harness's own child,
+  // killed by process group, so the lock guards nothing the harness needs.
   const args = mode === "preview"
-    ? ["vite", "preview", "--port", String(port), "--strictPort"]
-    : ["vite", "--port", String(port), "--strictPort"];
+    ? ["vite", "preview", "--port", String(port), "--strictPort", "--bypass-lock"]
+    : ["vite", "--port", String(port), "--strictPort", "--bypass-lock"];
   // `npx` forks `sh -c vite` which forks node: killing only npx leaves two
   // orphans holding the port and the pipes, and a `node --test` process that
   // never exits. The server is its own process group, and the group is killed.

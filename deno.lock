@@ -6,15 +6,15 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
-        "npm:@rive-app/canvas@^2.26.3",
-        "npm:@supabase/supabase-js@^2.49.1",
-        "npm:@vitejs/plugin-react@^6.0.5",
+        "npm:@rive-app/canvas@^2.60.0",
+        "npm:@supabase/supabase-js@^2.120.0",
+        "npm:@vitejs/plugin-react@^6.3.1",
         "npm:playwright@1.55.1",
         "npm:react-dom@^19.2.8",
-        "npm:react-router-dom@^7.18.2",
+        "npm:react-router-dom@^7.18.8",
         "npm:react@^19.2.8",
-        "npm:sharp@~0.35.5",
-        "npm:vite@^8.2.4"
+        "npm:sharp@~0.35.6",
+        "npm:vite@^8.4.4"
       ]
     }
   }

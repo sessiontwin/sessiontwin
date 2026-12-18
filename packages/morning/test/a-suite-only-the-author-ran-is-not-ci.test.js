@@ -371,9 +371,9 @@ const TEST_STEP = {
  * trailing comment, which the YAML reader drops). The root's
  * test/every-workflow-action-is-pinned-to-a-sha.test.js grades the pinning
  * itself; this file grades the job's shape, so it names the same SHAs. */
-const CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262";
-const SETUP_NODE = "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020";
-const SETUP_NODE_LINE = `      - uses: ${SETUP_NODE} # v4.4.0\n`;
+const CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
+const SETUP_NODE = "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce";
+const SETUP_NODE_LINE = `      - uses: ${SETUP_NODE} # v7.2.0\n`;
 const EXPECTED_STEPS = [
   { uses: CHECKOUT, with: { path: "morning", "persist-credentials": "false" } },
   { uses: SETUP_NODE, with: { "node-version": "${{ matrix.node }}" } },

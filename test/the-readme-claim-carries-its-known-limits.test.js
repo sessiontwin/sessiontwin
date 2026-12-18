@@ -99,7 +99,8 @@ test("KNOWN-LIMITS.md exists where the README links it, and covers what launch g
  * reproduced, and stated the forged PASSes without the dates they were
  * measured. For each limit the first screen names, the sentence that names it
  * must carry what the page's section for it carries: the word "open" when the
- * heading says (OPEN), "UNVERIFIED" when the section says it, and the date of
+ * heading says (OPEN), "closed" when it says (CLOSED) — and then must not call
+ * it open — "UNVERIFIED" when the section says it, and the date of
  * the section's oldest evidence (its earliest date). Derived from the page, so
  * a page that changes its verdict turns this red until the README follows.
  */
@@ -126,6 +127,7 @@ export function verdictOf(limitsMd, n) {
   const dates = [...s.matchAll(/\b20\d\d-\d\d-\d\d\b/g)].map((m) => m[0]).sort();
   const want = [];
   if (/\(OPEN\)/.test(heading)) want.push("open");
+  if (/\(CLOSED\)/.test(heading)) want.push("closed");
   if (/\bUNVERIFIED\b/.test(s)) want.push("UNVERIFIED");
   if (dates.length) want.push(dates[0]);
   return want;
@@ -144,8 +146,11 @@ export function verdictWordsProblem(readmeMd, limitsMd) {
     const naming = sentences.filter((x) => t.readme.test(x));
     if (naming.length === 0) { problems.push(`the first screen does not name ${t.name}`); continue; }
     for (const x of naming) {
-      const missing = want.filter((w) => (w === "open" ? !/\bopen\b/i.test(x) : !x.includes(w)));
+      const missing = want.filter((w) => (w === "open" || w === "closed" ? !new RegExp(`\\b${w}\\b`, "i").test(x) : !x.includes(w)));
       if (missing.length) problems.push(`the sentence naming ${t.name} lacks ${missing.join(", ")}: "${x}"`);
+      if (want.includes("closed") && /\b(?:is|are|remains?|stays?)\s+open\b|\bstill\s+(?:grades?|forges?)\b/i.test(x)) {
+        problems.push(`the sentence naming ${t.name} calls a closed limit open: "${x}"`);
+      }
     }
   }
   return problems.length ? problems.join("; ") : null;
@@ -166,7 +171,7 @@ test("rule 9: the verdict check reads meaning — the old present-tense wording 
   const head = "# T\n\n**An employee cannot mark its own work done.** A verifier writes it.\n\n";
   const old = head + "**Known holes: [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md).** The verifier runs the\nemployee's own tests, *five shell spellings* and an empty\ntest file can still forge a PASS, and four runtime hook gaps let an employee\nact ungoverned.\n\n---\n";
   assert.match(String(verdictWordsProblem(old, limits)), /hook gaps lacks .*UNVERIFIED/, "the 2026-10-29 wording, stating the hook gaps as present fact, was accepted");
-  const honest = head + "**Known holes: [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md).**\nFive   shell spellings forged a PASS when measured on\n2026-10-24, and an *empty test file* forged one when measured on 2026-10-26; both are `open`.\nFour runtime hook\ngaps were recorded on 2026-10-24 and are open as code, but **UNVERIFIED** as reproducing.\n\n---\n";
+  const honest = head + "**Known holes: [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md).**\nFive   shell spellings forged a PASS when measured on\n2026-10-24, and an *empty test file* forged one when measured on 2026-10-26; both are `closed`.\nFour runtime hook\ngaps recorded on 2026-10-24 are closed; six more stay **UNVERIFIED** as reproducing.\n\n---\n";
   assert.equal(verdictWordsProblem(honest, limits), null, "the checker pins formatting, not meaning");
   const noVerdict = honest.replace("**UNVERIFIED** as reproducing", "they reproduce");
   assert.match(String(verdictWordsProblem(noVerdict, limits)), /hook gaps lacks UNVERIFIED/);
@@ -174,6 +179,10 @@ test("rule 9: the verdict check reads meaning — the old present-tense wording 
   assert.match(String(verdictWordsProblem(undated, limits)), /shell spellings lacks 2026-10-24/);
   const silent = honest.replace(/Four runtime hook\ngaps[^\n]*\n/, "");
   assert.match(String(verdictWordsProblem(silent, limits)), /does not name the hook gaps/, "a first screen that drops the hook gaps was accepted");
+  const stale = honest.replace("both are `closed`", "both are closed, and the empty test file  still\ngrades PASS");
+  assert.match(String(verdictWordsProblem(stale, limits)), /empty test file calls a closed limit open/, "a README that still calls a closed limit live was accepted");
+  const staleOpen = honest.replace("both are `closed`", "both are\n*open*");
+  assert.match(String(verdictWordsProblem(staleOpen, limits)), /shell spellings lacks closed/, "the pre-closure wording was accepted");
 });
 
 test("rule 9: a re-wrapped, re-emphasised README keeps passing with the link, and fails without it", () => {
