@@ -120,19 +120,23 @@ describe("the done gate, driven as Claude Code drives it", () => {
     }
   });
 
-  test("a session that changed no file is not blocked, runs nothing, and says so with a NO_CHANGE receipt", () => {
+  test("a session that changed no file and called no writing tool, on a red bar, is not blocked, but the bar runs and the stop says NOT done", () => {
+    // W2-B-2: until 2026-12 this stop was a NO_CHANGE allow with nothing run.
     const s = session();
     // The committed code is red, but this session changed nothing.
     writeFileSync(join(s.dir, "add.js"), RED);
     git(s.dir, "commit", "-qam", "red before the session");
     const s2data = scratch("stwin-gate-data-");
+    const tx = join(s2data, "transcript.jsonl");
+    writeFileSync(tx, JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: "add.js" } }] } }) + "\n");
     hook(s.dir, { hook_event_name: "SessionStart", source: "startup", session_id: "s2" }, { data: s2data });
-    const out = hook(s.dir, { hook_event_name: "Stop", session_id: "s2", stop_hook_active: false }, { data: s2data });
+    const out = hook(s.dir, { hook_event_name: "Stop", session_id: "s2", stop_hook_active: false, transcript_path: tx }, { data: s2data });
     assert.equal(out?.decision, undefined, JSON.stringify(out));
-    assert.match(out.systemMessage, /^stwin: nothing checked — no change since the session started/);
+    assert.match(out.systemMessage, /NOT done/);
     const last = readReceipts(s.dir).receipts.at(-1);
-    assert.equal(last.verdict, "NO_CHANGE");
-    assert.equal(last.bar, null, "nothing ran, so the receipt names no bar");
+    assert.equal(last.verdict, "FAIL");
+    assert.equal(last.unchanged, true);
+    assert.equal(last.bar.command, "npm test", "the bar ran, so the receipt names it");
   });
 
   test("THE BAR IS READ FROM THE COMMITTED BASE: the model rewriting and committing it changes nothing", () => {

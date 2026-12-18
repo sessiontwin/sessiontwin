@@ -144,6 +144,11 @@ describe("B2(a): a Stop the gate cannot tie to this session's start blocks INCON
 describe("B2(b): 'no change' is never silent", () => {
   test("it says so on screen and writes a NO_CHANGE receipt that says 'not verified'", () => {
     const s = session();
+    // W2-B-2: the first no-change stop runs the bar, because it was never seen
+    // green on this tree; only once it has been is "no change" an unchecked allow.
+    const first = s.stop();
+    assert.equal(first?.decision, undefined, JSON.stringify(first));
+    assert.equal(stops(s.dir).at(-1)?.verdict, "PASS", "the bar did not run on the first no-change stop");
     const out = s.stop();
     assert.notEqual(out, null, "the no-change allow printed nothing on stdout: the person saw nothing");
     assert.equal(out.decision, undefined, JSON.stringify(out));

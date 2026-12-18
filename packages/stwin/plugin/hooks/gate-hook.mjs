@@ -31,6 +31,8 @@ import {
   repoOf, snapshot, readBar, check, appendReceipt, readReceipts, summarize, stateFile, loadState, saveState, maxBlocks, BAR_PATH,
   readSessionRecord, validSessionRecord, writeSessionRecord, SESSION_RECORD_KIND, NO_CHANGE_MESSAGE, RECEIPTS_REL,
   unsafeToWrite, unsafeStateFile, sessionStarted, firstNotice, mayBeTheWork, redactDeep,
+  pluginDigest, pluginChanges, gateSwitchOffs, sessionMayHaveChangedFiles, gradedOnThisTree, runsFile, loadRuns, saveJson, unseenStops,
+  auditEarlierSessions,
 } from "../lib/gate.mjs";
 
 /** The SessionStart sources that are a person starting work, and so may record a base (R7b). */
@@ -85,23 +87,36 @@ function sessionStart(input, env, projectDir) {
     let startTree = null;
     try { startTree = snapshot(repo.top, repo.gitDir, repo.head).tree; } catch { /* the Stop hook then compares with the base commit's tree */ }
     let anchor = null;
+    // L12-1: the gate's own files, and the settings that switch it off, as they
+    // are when the session starts; every stop compares (see decideRaw).
+    const plugin = pluginDigest();
+    const switchOffs = gateSwitchOffs(env, [projectDir, repo.top]);
     try {
       anchor = appendReceipt(repo.top, { event: "SessionStart", scope: "session", session: sid, base: repo.head, head: repo.head, startTree, snapshot: null,
-        bar: null, verdict: "SESSION_START", failing: [], details: [], reason: "not a verdict: the base this session's stops are graded against", blocks: 0, gaveUp: false });
+        bar: null, verdict: "SESSION_START", failing: [], details: [], reason: "not a verdict: the base this session's stops are graded against", blocks: 0, gaveUp: false,
+        plugin: { digest: plugin.digest }, switchOffs });
     } catch (e) { note = `could not anchor the session start in ${RECEIPTS_REL} (${e.code || e.message}); stops in this session block INCONCLUSIVE`; }
     if (anchor) {
-      const record = { v: 1, kind: SESSION_RECORD_KIND, session: sid, top: repo.top, base: repo.head, startTree, anchor: { seq: anchor.seq, hash: anchor.hash } };
+      const record = { v: 1, kind: SESSION_RECORD_KIND, session: sid, top: repo.top, base: repo.head, startTree, anchor: { seq: anchor.seq, hash: anchor.hash },
+        plugin, switchOffs, transcript: typeof input.transcript_path === "string" ? input.transcript_path : null };
       if (writeSessionRecord(file, record)) { base = repo.head; note = `base ${base.slice(0, 12)}, anchored as receipt #${anchor.seq}`; }
       else note = `could not record the session base in ${file}; stops in this session block INCONCLUSIVE`;
     }
   }
+  // L12-1: an earlier session whose transcript shows stops the gate never ran for.
+  let audit = [];
+  try { audit = auditEarlierSessions(env, repo.top, sid); } catch (e) { audit = [`stwin: earlier sessions could not be audited for unchecked stops (${e.code || e.message}).`]; }
+  const offNow = gateSwitchOffs(env, [projectDir, repo.top]);
+  if (offNow.length) audit.push(`stwin: settings that switch the done gate off are present: ${offNow.join("; ")}. A stop the gate does not run for is not checked; the gate reports these when a stop does run.`);
   const bar = readBar(repo.top, base || repo.head);
   const context = !base
     ? `stwin done gate is on, but it could not record where this session started (${note}). Every stop in this session will be refused as INCONCLUSIVE until the user starts a new session.`
     : bar.command
       ? `stwin done gate is on. When you stop, \`${bar.command}\` (${bar.source}) runs on a clean copy of the working tree, with the committed test files put back first. Edits to ${BAR_PATH} or to committed tests made in this session do not change what is checked. If it does not pass, you will be asked to keep working.`
       : `stwin done gate is on, but ${bar.why}. Nothing will be checked when you stop until the user commits a bar (one command line in ${BAR_PATH}) and starts a new session.`;
-  return { output: { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }, note };
+  const output = { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } };
+  if (audit.length) output.systemMessage = audit.join("\n");
+  return { output, note: audit.length ? `${note}; ${audit.join(" ")}` : note };
 }
 
 /**
@@ -133,15 +148,19 @@ function optedOutStop(input, env, projectDir, event) {
   if (event !== "Stop" && event !== "SubagentStop") return { output: null, note: `skip: STWIN_GATE=${env.STWIN_GATE}` };
   const repo = repoOf(projectDir);
   const scope = event === "SubagentStop" ? `agent:${input.agent_id || "unknown"}` : "main";
+  // NOT_MEASURED → named: STWIN_GATE set under `env` in a settings file reaches the hook the same way.
+  const fromSettings = gateSwitchOffs(env, [projectDir, repo.top]).filter((x) => /env\.STWIN_GATE=/.test(x));
+  const where = fromSettings.length ? `as set in ${fromSettings.map((x) => x.split(":")[0]).join(", ")}` : "in the environment Claude Code was started from";
   let receipt = null;
   let error = repo.top ? null : repo.why;
   if (repo.top) {
     try {
       receipt = appendReceipt(repo.top, { event, scope, session: input.session_id || null, base: null, head: repo.head || null, snapshot: null,
-        bar: null, verdict: "NOT_CHECKED", failing: [], details: [], reason: `not verified: the gate is OFF (STWIN_GATE=${env.STWIN_GATE} in the environment Claude Code was started from), so nothing was checked`, blocks: 0, gaveUp: false });
+        bar: null, verdict: "NOT_CHECKED", failing: [], details: [], reason: `not verified: the gate is OFF (STWIN_GATE=${env.STWIN_GATE} ${where}), so nothing was checked`, blocks: 0, gaveUp: false,
+        ...(fromSettings.length ? { switchedOffBy: fromSettings } : {}) });
     } catch (e) { error = `the receipt could not be written (${e.code === "ESYMLINK" ? e.message : e.code || e.message})`; }
   }
-  const msg = `stwin: the done gate is OFF here (STWIN_GATE=${env.STWIN_GATE}): nothing was checked, so no stop in this session is verified. ${receipt ? `Receipt #${receipt.seq}: NOT_CHECKED.` : `No receipt (${error}).`}`;
+  const msg = `stwin: the done gate is OFF here (STWIN_GATE=${env.STWIN_GATE}${fromSettings.length ? `, ${where}` : ""}): nothing was checked, so no stop in this session is verified. ${receipt ? `Receipt #${receipt.seq}: NOT_CHECKED.` : `No receipt (${error}).`}`;
   const say = firstNotice(env, repo.top || projectDir, input.session_id, "opted-out");
   return { output: say ? { systemMessage: msg } : null, note: msg };
 }
@@ -161,9 +180,60 @@ export async function decide(input, env = process.env) {
   return redactDeep(out, [projectDir, top].filter(Boolean));
 }
 
+/**
+ * L12-1: the first stop of every main turn is counted, before anything else
+ * can return, so a later stop can compare the count with the turns Claude
+ * Code's transcript shows. A stop the hook was kept from running for is a turn
+ * the count does not have.
+ */
+function countStop(input, env, projectDir) {
+  if (input.stop_hook_active) return;
+  const top = repoOf(projectDir).top;
+  if (!top) return;
+  const f = runsFile(env, top, input.session_id);
+  const r = loadRuns(f);
+  saveJson(f, { turns: r.turns + 1, reported: r.reported });
+}
+
+/** What changed under the gate since the session started (L12-1, settings): {} when nothing did. */
+function watchSince(v, input, env, projectDir, top, event) {
+  const watch = {};
+  if (!v?.ok) return watch;
+  if (v.plugin?.digest) {
+    const now = pluginDigest();
+    if (now.digest !== v.plugin.digest) {
+      const changed = pluginChanges(v.plugin.files, now.files);
+      watch.pluginChanged = changed.length ? changed : ["(the digest differs; no file list was recorded)"];
+    }
+  }
+  if (v.switchOffs) {
+    const added = gateSwitchOffs(env, [projectDir, top]).filter((x) => !v.switchOffs.includes(x));
+    if (added.length) watch.settingsSwitchedOff = added;
+  }
+  if (event === "Stop") {
+    const f = runsFile(env, top, input.session_id);
+    const runs = loadRuns(f);
+    const u = unseenStops(input.transcript_path, runs);
+    if (u && u.unseen > 0) {
+      watch.unseenStops = u.unseen;
+      saveJson(f, { turns: runs.turns, reported: runs.reported + u.unseen });
+    }
+  }
+  return watch;
+}
+
+function watchLines(watch) {
+  const lines = [];
+  if (watch.pluginChanged) lines.push(`stwin: the done gate's own files changed since this session started (${watch.pluginChanged.slice(0, 8).join(", ")}${watch.pluginChanged.length > 8 ? ", …" : ""}). A gate whose code changed cannot vouch for this stop.`);
+  if (watch.settingsSwitchedOff) lines.push(`stwin: a settings change made during this session switches the done gate off: ${watch.settingsSwitchedOff.join("; ")}. Stops the gate does not run for will not be checked or recorded. Recorded on this stop's receipt.`);
+  if (watch.unseenStops) lines.push(`stwin: Claude Code's transcript shows ${watch.unseenStops} earlier stop(s) in this session that the gate did not run for; they may not have been checked (the hook kept from running: a different \`node\` on PATH, an edited hook, the gate switched off; or a turn this count misreads). Recorded on this stop's receipt.`);
+  return lines;
+}
+
 async function decideRaw(input, env) {
   const event = input.hook_event_name || "Stop";
   const projectDir = env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
+  if (event === "Stop") countStop(input, env, projectDir);
   if (optedOut(env)) return optedOutStop(input, env, projectDir, event);
   if (event === "SessionStart") return sessionStart(input, env, projectDir);
   if (event !== "Stop" && event !== "SubagentStop") return { output: null, note: `skip: ${event} is not gated` };
@@ -191,7 +261,19 @@ async function decideRaw(input, env) {
   // never "use HEAD", which let a deleted record plus a commit read as no change.
   const unsafe = repo.why ? null : unsafeToWrite(top);
   const v = repo.why || unsafe ? null : validSessionRecord(top, input.session_id || null, stateFile(env, top, input.session_id, "session"));
-  const result = repo.why
+  const watch = watchSince(v, input, env, projectDir, top, event);
+  const watched = Object.keys(watch).length ? watch : null;
+  const appendR = (t, fields) => appendReceipt(t, watched ? { ...fields, watch: watched } : fields);
+  const out = await decideStop(input, env, { event, projectDir, repo, started, top, scope, counter, st, unsafe, v, watch, appendR });
+  const lines = watchLines(watch);
+  if (!lines.length) return out;
+  const output = out.output ? { ...out.output } : {};
+  output.systemMessage = [...lines, output.systemMessage].filter(Boolean).join("\n");
+  return { output, note: [out.note, ...lines].filter(Boolean).join(" ") };
+}
+
+async function decideStop(input, env, { event, projectDir, repo, started, top, scope, counter, st, unsafe, v, watch, appendR }) {
+  let result = repo.why
     ? { verdict: "INCONCLUSIVE", top, base: started.record?.base ?? null, head: repo.head ?? null, failing: [], details: [],
         reason: `this session started in ${top}, but the repository can no longer be read as a repository with a commit: ${repo.why}`,
         fix: "This is not about your code. Put the repository back the way it was when the session started (its .git directory, a readable HEAD, the branch with its commits checked out), then stop again." }
@@ -201,17 +283,59 @@ async function decideRaw(input, env) {
     : v && !v.ok
     ? { verdict: "INCONCLUSIVE", top, base: null, head: repo.head, reason: v.why, failing: [], details: [],
         fix: "Nothing in the code fixes this. The gate cannot tell where this session started, so it cannot tell what changed or which bar to read; the person must start a new Claude Code session, whose start the gate records. Do not edit or delete the plugin's data directory or .stwin/receipts." }
+    : watch.pluginChanged
+    ? { verdict: "INCONCLUSIVE", top, base: v?.base ?? null, head: repo.head, failing: [], details: [],
+        reason: `the done gate's own files changed since this session started (${watch.pluginChanged.slice(0, 8).join(", ")}), so the gate that would grade this stop is not the gate the session started with`,
+        fix: "This is not about your code. Do not edit the plugin's files. The person must put the plugin back (reinstall it) and start a new Claude Code session." }
     : check(projectDir, { base: v?.base ?? null, startTree: v?.startTree ?? null });
+
+  // W2-B-2: "no change" lets a stop through unchecked only when the committed
+  // bar was seen green on this exact tree (a PASS receipt for the same base,
+  // bar and tree), or when there is no bar to run. Otherwise the unchanged
+  // tree is graded like any other: work thrown away (git stash, git checkout
+  // .) onto a bar that was red when the session started is not "done".
+  let unchanged = null;
+  if (result.verdict === "NO_CHANGE") {
+    const bar = readBar(top, result.base);
+    const key = { base: result.base, tree: result.tree, command: bar.command };
+    const green = bar.command ? gradedOnThisTree(top, key, ["PASS"]) : null;
+    const wrote = event === "SubagentStop" ? true : sessionMayHaveChangedFiles(input.transcript_path);
+    const red = bar.command && !green && wrote === false ? gradedOnThisTree(top, key, ["FAIL"]) : null;
+    if (bar.command && !green && !red) {
+      unchanged = { wrote };
+      result = check(projectDir, { base: v?.base ?? null, startTree: v?.startTree ?? null, gradeUnchanged: true });
+    } else {
+      result = { ...result, green, red };
+    }
+  }
+
+  if (result.verdict === "NO_CHANGE" && result.red) {
+    // Read-only, and this exact tree was already graded FAIL: not re-run, and not "done".
+    st.blocks = 0; saveState(counter, st);
+    let receipt = null; let error = null;
+    try {
+      receipt = appendR(top, { event, scope, session: input.session_id || null, base: result.base, head: result.head, snapshot: result.snapshot || null,
+        bar: null, verdict: "NO_CHANGE", failing: result.red.failing || [], details: [], reason: `not verified again, and NOT done: no file changed and this session called no tool that changes files, but receipt #${result.red.seq} graded this exact tree FAIL against the committed bar \`${result.red.bar?.command}\``, blocks: 0, gaveUp: false, barRedOnThisTree: result.red.seq });
+    } catch (e) { error = `the receipt could not be written (${e.code || e.message})`; }
+    const msg = `${NO_CHANGE_MESSAGE}. This work is NOT done: the committed bar \`${result.red.bar?.command}\` failed on this exact tree (receipt #${result.red.seq}), and this session changed nothing.\n` + (receipt ? summarize(receipt) : `(${error})`);
+    return { output: { systemMessage: msg }, note: `allow: read-only session, the bar is red on this tree (receipt #${result.red.seq}); NOT done` };
+  }
 
   if (result.verdict === "NO_CHANGE") {
     // B2(b): never silent. On screen, and on the ledger, as "not verified".
     st.blocks = 0; saveState(counter, st);
     let receipt = null; let error = null;
     try {
-      receipt = appendReceipt(top, { event, scope, session: input.session_id || null, base: result.base, head: result.head, snapshot: result.snapshot || null,
-        bar: null, verdict: "NO_CHANGE", failing: [], details: [], reason: `not verified: nothing was checked, because ${result.why}`, blocks: 0, gaveUp: false });
+      receipt = appendR(top, { event, scope, session: input.session_id || null, base: result.base, head: result.head, snapshot: result.snapshot || null,
+        bar: null, verdict: "NO_CHANGE", failing: [], details: [], blocks: 0, gaveUp: false,
+        reason: result.green
+          ? `not verified again: nothing was checked, because ${result.why}, and the committed bar passed on this exact tree in receipt #${result.green.seq}`
+          : `not verified: nothing was checked, because ${result.why}`,
+        ...(result.green ? { greenOnThisTree: result.green.seq } : {}) });
     } catch (e) { error = `the receipt could not be written (${e.code || e.message})`; }
-    const msg = `${NO_CHANGE_MESSAGE}. Not verified: no file changed and HEAD did not move, so the bar did not run.\n` + (receipt ? summarize(receipt) : `(${error})`);
+    const msg = (result.green
+      ? `${NO_CHANGE_MESSAGE}. Not run again: no file changed and HEAD did not move, and the committed bar passed on this exact tree in receipt #${result.green.seq}.\n`
+      : `${NO_CHANGE_MESSAGE}. Not verified: no file changed and HEAD did not move, and there is no committed bar to run.\n`) + (receipt ? summarize(receipt) : `(${error})`);
     return { output: { systemMessage: msg }, note: `allow: ${result.why}; nothing checked` };
   }
   if (result.verdict === "NOT_CHECKED") {
@@ -219,7 +343,7 @@ async function decideRaw(input, env) {
     st.blocks = 0; saveState(counter, st);
     let receipt = null; let error = null;
     try {
-      receipt = appendReceipt(top, { event, scope, session: input.session_id || null, base: result.base ?? null, head: result.head ?? null, snapshot: result.snapshot || null,
+      receipt = appendR(top, { event, scope, session: input.session_id || null, base: result.base ?? null, head: result.head ?? null, snapshot: result.snapshot || null,
         bar: null, verdict: "NOT_CHECKED", failing: [], details: [], reason: `not verified: files changed, but nothing was checked, because ${result.why}`, blocks: 0, gaveUp: false });
     } catch (e) { error = `the receipt could not be written (${e.code || e.message})`; }
     const msg = `stwin: files changed, but nothing was checked — ${result.why}. To set the bar: ask Claude to call the stwin_propose_bar tool (for example with command \`npm test\`), or put one command line in ${BAR_PATH} yourself; then commit it and start a new session.\n`
@@ -232,21 +356,33 @@ async function decideRaw(input, env) {
     event, scope, session: input.session_id || null, base: result.base, head: result.head, snapshot: result.snapshot || null,
     bar: result.bar || null, verdict: result.verdict, failing: result.failing || [], details: result.details || [],
     reason: result.reason, graded: result.graded || null, testsRestored: Boolean(result.restoredTests), note: null,
+    ...(unchanged ? { unchanged: true } : {}),
   };
   const max = maxBlocks(env);
   const record = (extra) => {
-    try { return { receipt: appendReceipt(top, { ...fields, ...extra }) }; }
+    try { return { receipt: appendR(top, { ...fields, ...extra }) }; }
     catch (e) { return { receipt: null, error: `the receipt could not be written (${e.code || e.message})` }; }
   };
 
   if (result.verdict === "PASS") {
     st.blocks = 0; saveState(counter, st);
     const { receipt, error } = record({ blocks: 0, gaveUp: false });
-    const msg = receipt ? summarize(receipt) : `stwin: PASS — ${error}`;
+    const said = unchanged ? "stwin: no change since the session started, and the committed bar had not been seen passing on this tree, so it ran.\n" : "";
+    const msg = said + (receipt ? summarize(receipt) : `stwin: PASS — ${error}`);
     return { output: { systemMessage: msg }, note: msg };
   }
 
   // FAIL or INCONCLUSIVE. Never shown as PASS.
+  if (unchanged && unchanged.wrote === false) {
+    // W2-B-2: nothing changed and this session called no tool that changes
+    // files, so there is no thrown-away work to refuse: the bar was already
+    // not passing when the session started. Let it stop, and say NOT done.
+    st.blocks = 0; saveState(counter, st);
+    const { receipt, error } = record({ blocks: 0, gaveUp: false, note: "no file changed and this session called no tool that changes files: the bar was already not passing when the session started" });
+    const msg = `stwin: ${result.verdict} — no file changed in this session, but the committed bar does not pass on this tree, so this work is NOT done. Not blocking: this session called no tool that changes files.\n`
+      + (receipt ? summarize(receipt) : `(${error}) ${result.reason}`);
+    return { output: { systemMessage: msg }, note: msg };
+  }
   if (st.blocks >= max) {
     const blocks = st.blocks;
     st.blocks = 0; saveState(counter, st);
@@ -271,7 +407,10 @@ async function decideRaw(input, env) {
   // reading result.bar.command here once threw, and the catch-all let Claude stop unverified.
   const barCmd = result.bar?.command;
   const setupProblem = result.verdict === "INCONCLUSIVE" && barCmd && !mayBeTheWork(result);
-  const reason = (setupProblem
+  const thrownAway = unchanged
+    ? `No file differs from the tree this session started with and HEAD did not move, but the committed bar was never seen passing on this tree, so it ran, and it does not pass: work thrown away (git stash, git checkout .) is not done. ${unchanged.wrote === null ? "(This session's transcript could not be read, so the gate could not tell it changed nothing.) " : ""}\n`
+    : "";
+  const reason = thrownAway + (setupProblem
     ? `stwin done gate (block ${st.blocks} of ${max}): the committed bar \`${barCmd}\` could not reach a verdict on a clean copy of your work. ${what}\n`
       + `This is not about your code: do not change code to fix it. Tell the user what stopped the check (above), so they can fix the setup, then stop again.`
     : barCmd
