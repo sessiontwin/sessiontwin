@@ -136,6 +136,7 @@ import { join, relative, resolve, isAbsolute, dirname, delimiter } from "node:pa
 // is gone.
 import { runCommand, isRemoteProvenance, DEFAULT_COMMAND_TIMEOUT_MS, scrubVerifierEnv, isExecutableFile, splitConjunction, tokenizeCommand, tokenizeConjunction } from "./command.js";
 import { egressSandbox, writeDenyGaps } from "./egress.js";
+import { graderParticipant } from "./participant-isolate.js";
 import { allowlisted, lockToBase, addedTestsFor, collector, obligationsMet, fileHolds, pytestConfig, isolatedRun, pythonPreflight, stdlibNames, importableNames, shadowWhy, assertGuardWhy } from "./exam.js";
 import { runnerSurfaces, surfaceChanges, WATCH_NOT_COVERED } from "./runner-surfaces.js";
 // A declared constraint with no predicate is named on the verdict rather than
@@ -5013,7 +5014,15 @@ export function verify(contract, repo, { executor, verifier, baseRev, preflight 
         // now from this process's own environment (the operator's — morning sets
         // it to its own lib directory), never from the mission's tree or env.
         const graders = String(process.env.STWIN_GRADER_ROOTS ?? "").split(delimiter).map((x) => x.trim()).filter((x) => x && isAbsolute(x));
-        return { roots: [...new Set([repo, checkout, common, ...wt].filter(Boolean))], graders };
+        // A2 (2026-12-18): who the participant runs as, so a grader-owned
+        // directory that uid can write is refused (another uid) or said on the
+        // verdict (same uid); and what `stwin start` recorded of the grader, so
+        // a grader changed after the mission began is refused. Read only when
+        // a check names its program by an absolute path.
+        const absolute = preds.some((p) => p && typeof p.run === "string" && /^'?\//.test(p.run));
+        const participant = absolute ? graderParticipant(process.env) : null;
+        const digests = spec && typeof spec === "object" && spec.graders && typeof spec.graders === "object" ? spec.graders : null;
+        return { roots: [...new Set([repo, checkout, common, ...wt].filter(Boolean))], graders, participant, digests };
       } catch { return null; }
     })();
     const examPlans = preds.map((p) => (p && p.run && !preflight
@@ -5633,7 +5642,18 @@ export function verify(contract, repo, { executor, verifier, baseRev, preflight 
         if (!plan?.ok && !baseRev && /the base commit/.test(plan?.why || "")) why = "no base revision is recorded for this mission, so the exam could not be locked to the base commit";
         else if (!plan?.ok) why = `\`${p.run}\` is not a check this verifier accepts by construction: ${plan?.why || "it could not be read"}`;
         else if (fileOnly) return;   // answered by this process above; nothing ran
-        else if (graderOnly) return;
+        else if (graderOnly) {
+          // A2: a grader the participant's own uid could write (the same-uid
+          // posture the operator chose) is not an unqualified PASS — it is said.
+          const w = plan.parts.map((x) => x.writableBy).find(Boolean);
+          if (w) {
+            r.graderWritable = w;
+            r.detail = w.measured
+              ? `${r.detail} — NOT machine-owned in fact: the participant runs as this verifier's own uid (${w.uid}), which can write the grader-owned directory (${w.paths.slice(0, 3).map((x) => `\`${x}\``).join(", ")}${w.count > 3 ? `, and ${w.count - 3} more` : ""}), so the employee could have rewritten its grader`
+              : `${r.detail} — whether the employee could have rewritten this grader was not measured: ${w.why}`;
+          }
+          return;
+        }
         else if (!baseRev) why = "no base revision is recorded for this mission, so the exam could not be locked to the base commit";
         else if (!examLock?.ok) why = examLock?.why || "the exam could not be locked to the base commit";
         else if (unlocked) why = `\`${unlocked.path}\` did not exist at the base commit as a plain file, so \`${unlocked.runner} ${unlocked.path}\` would run a check the mission wrote`;

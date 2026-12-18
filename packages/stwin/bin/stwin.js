@@ -3,7 +3,8 @@
 
 import { readFileSync, existsSync, writeFileSync, mkdirSync, rmSync, renameSync, readSync } from "node:fs";
 import { isatty } from "node:tty";
-import { join, resolve, dirname } from "node:path";
+import { join, resolve, dirname, delimiter, isAbsolute } from "node:path";
+import { graderDigestsAt } from "../src/exam.js";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
 import { createHash } from "node:crypto";
@@ -1141,7 +1142,15 @@ function cmdStart(argv) {
   const created = { id, goal, contract, policy, budget, baseRev, constraints: contract.constraints || [] };
   const room = LEDGER_TAIL_WINDOW - 2048 - JSON.stringify(created).length;
   const executed = executedBaseline(already.executed, room);
-  log.append("MissionCreated", executed ? { ...created, spec: { executed } } : created, "human");
+  // A2 (2026-12-18): the machine-owned graders' content, recorded at the same
+  // moment and for the same reason — no participant has run yet. verify()
+  // refuses a grader whose directory no longer matches (src/exam.js graderForm).
+  // Read from the operator's own STWIN_GRADER_ROOTS, as verify() reads it.
+  const graderDigests = graderDigestsAt(
+    [...(contract.invariants || []), ...(contract.outcomes || []), ...(contract.constraints || [])],
+    String(process.env.STWIN_GRADER_ROOTS ?? "").split(delimiter).map((x) => x.trim()).filter((x) => x && isAbsolute(x)));
+  const specRec = { ...(executed ? { executed } : {}), ...(graderDigests ? { graders: graderDigests } : {}) };
+  log.append("MissionCreated", Object.keys(specRec).length ? { ...created, spec: specRec } : created, "human");
 
   // DRAFT → PLANNED freezes the contract. An unexecutable predicate is caught
   // here, at second zero, rather than surfacing as INCONCLUSIVE after a night

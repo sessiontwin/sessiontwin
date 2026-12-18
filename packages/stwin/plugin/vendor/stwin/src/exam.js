@@ -80,6 +80,7 @@
 
 import { lstatSync, statSync, existsSync, mkdirSync, writeFileSync, rmSync, readFileSync, mkdtempSync, realpathSync, chmodSync, symlinkSync, readlinkSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join, dirname, relative, isAbsolute, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { isSpecPath } from "./spec.js";
@@ -428,7 +429,163 @@ export function graderForm(text, owned) {
   }
   const bad = data.find((a) => CODE_LOADING_ARG.test(a));
   if (bad !== undefined) return { why: `${said}: the argument \`${bad}\` is spelled like an option that loads code, and a machine-owned grader's arguments are literal data only` };
-  return { part: { kind: "grader", interpreter: i.rp, script: s.rp, argv: words } };
+  // A2 (2026-12-18): the grader-owned directory is the operator's word that the
+  // mission cannot write it. That word is measured here, for the uid the
+  // participant runs as (`owned.participant`, read by verify() from the
+  // operator's isolation settings), over everything the grader can load from
+  // that directory: the directory itself, every directory above it (one the
+  // participant can write can have the grader-owned directory renamed away and
+  // replaced), and every entry below it (typed-verifier.js imports its
+  // siblings). Measured before the change: a `path-exists` grader in a named
+  // directory the participant's uid owned, overwritten with `process.exit(0)`
+  // by the mission, graded PASS with nothing delivered.
+  let writableBy = null;
+  const who = owned?.participant;
+  if (who && typeof who === "object") {
+    if (!Number.isInteger(who.uid)) {
+      // Not measured is said, never left as a clean PASS (rule 11).
+      writableBy = { measured: false, why: String(who.why || "the uid the participant runs as is not known to this verifier") };
+    } else {
+      const w = graderWritable(home, who);
+      if (w.why) return { why: `${said}: whether the participant (uid ${who.uid}) can write the grader-owned directory \`${home}\` could not be measured: ${w.why}` };
+      if (w.paths.length) {
+        const listed = `${w.paths.slice(0, 3).map((x) => `\`${x}\``).join(", ")}${w.paths.length > 3 ? `, and ${w.paths.length - 3} more` : ""}`;
+        if (!who.sameUid) return { why: `${said}: the participant runs as uid ${who.uid}, which can write ${listed} — a grader the employee could have rewritten is not machine-owned` };
+        writableBy = { measured: true, uid: who.uid, paths: w.paths.slice(0, 20), count: w.paths.length };
+      }
+    }
+  }
+  // A2 TOCTOU narrowing: the grader-owned directory's content as `stwin start`
+  // recorded it (MissionCreated, before any participant ran) must be what is
+  // graded with now. Keyed by the script as the contract spells it.
+  const rec = owned?.digests && typeof owned.digests === "object" && Object.prototype.hasOwnProperty.call(owned.digests, script) ? owned.digests[script] : null;
+  if (rec) {
+    if (rec.root !== home) return { why: `${said}: at \`stwin start\` the grader-owned directory was \`${rec.root}\`, and it is now \`${home}\` — the grader changed after the mission began` };
+    const now = graderTreeDigest(home);
+    if (now.why) return { why: `${said}: the grader-owned directory \`${home}\` could not be read to compare with what \`stwin start\` recorded: ${now.why}` };
+    if (now.digest !== rec.digest) return { why: `${said}: the content of the grader-owned directory \`${home}\` differs from what \`stwin start\` recorded before the participant ran — the grader changed after the mission began` };
+  }
+  return { part: { kind: "grader", interpreter: i.rp, script: s.rp, argv: words, ...(writableBy ? { writableBy } : {}), ...(rec ? { digestChecked: true } : {}) } };
+}
+
+/** Bounds on what a grader-owned directory may hold for this verifier to read it whole. */
+const GRADER_TREE_MAX_ENTRIES = 20000;
+const GRADER_TREE_MAX_BYTES = 64 * 1024 * 1024;
+
+/** Every entry under `root`, depth first, sorted; `{ entries: [{ path, st }] }` or `{ why }`. */
+function graderTree(root) {
+  const out = [];
+  const walk = (d) => {
+    let names;
+    try { names = readdirSync(d).sort(); } catch (err) { return `\`${d}\` could not be listed (${err?.code || err?.message})`; }
+    for (const n of names) {
+      const p = join(d, n);
+      let st;
+      try { st = lstatSync(p); } catch (err) { return `\`${p}\` could not be examined (${err?.code || err?.message})`; }
+      out.push({ path: p, st });
+      if (out.length > GRADER_TREE_MAX_ENTRIES) return `it holds more than ${GRADER_TREE_MAX_ENTRIES} entries`;
+      if (st.isDirectory()) { const w = walk(p); if (w) return w; }
+    }
+    return null;
+  };
+  const why = walk(root);
+  return why ? { why } : { entries: out };
+}
+
+/**
+ * Could uid `who.uid` (groups `who.groups`, null when unknown) change what this
+ * entry is? Its owner can always chmod it; root can do anything; otherwise the
+ * write bit of the class it falls in. Unknown groups read a group-writable
+ * entry as writable.
+ */
+function canWrite(st, who) {
+  if (who.uid === 0 || st.uid === who.uid) return true;
+  if (st.mode & 0o020) {
+    if (!Array.isArray(who.groups) || who.groups.includes(st.gid)) return true;
+  }
+  return Boolean(st.mode & 0o002);
+}
+
+/**
+ * A2: the paths under (and above) the grader-owned directory `home` that the
+ * participant could change. `{ paths }` (empty when none) or `{ why }`.
+ * A directory it can write lets it replace any entry in it, except where the
+ * directory is sticky and the entry is not its own.
+ */
+export function graderWritable(home, who) {
+  const paths = [];
+  const stat = (p) => { try { return lstatSync(p); } catch { return null; } };
+  // Above: each ancestor that could rename the next component away.
+  const chain = [];
+  for (let d = home; ; d = dirname(d)) { chain.unshift(d); if (d === dirname(d)) break; }
+  for (let k = 0; k < chain.length - 1; k += 1) {
+    const dir = stat(chain[k]); const child = stat(chain[k + 1]);
+    if (!dir || !child) return { why: `\`${dir ? chain[k + 1] : chain[k]}\` could not be examined` };
+    if (canWrite(dir, who) && !((dir.mode & 0o1000) && child.uid !== who.uid && who.uid !== 0)) paths.push(chain[k]);
+  }
+  const top = stat(home);
+  if (!top) return { why: `\`${home}\` could not be examined` };
+  const tree = graderTree(home);
+  if (tree.why) return { why: tree.why };
+  const byPath = new Map([[home, top], ...tree.entries.map((e) => [e.path, e.st])]);
+  for (const [p, st] of byPath) {
+    if (st.isDirectory()) {
+      if (canWrite(st, who)) paths.push(p);   // add, remove or replace anything in it
+    } else if (canWrite(st, who)) paths.push(p);
+  }
+  return { paths: [...new Set(paths)] };
+}
+
+/** A2: one digest of everything under the grader-owned directory `root` —
+ *  each entry's relative path, its type, a regular file's bytes, a link's
+ *  target. `{ digest }` or `{ why }`. */
+export function graderTreeDigest(root) {
+  const tree = graderTree(root);
+  if (tree.why) return { why: tree.why };
+  const h = createHash("sha256");
+  let bytes = 0;
+  for (const { path, st } of tree.entries) {
+    const rel = relative(root, path);
+    if (st.isDirectory()) h.update(`d\0${rel}\0`);
+    else if (st.isSymbolicLink()) {
+      let t;
+      try { t = readlinkSync(path); } catch (err) { return { why: `\`${path}\` could not be read (${err?.code || err?.message})` }; }
+      h.update(`l\0${rel}\0${t}\0`);
+    } else if (st.isFile()) {
+      let b;
+      try { b = readFileSync(path); } catch (err) { return { why: `\`${path}\` could not be read (${err?.code || err?.message})` }; }
+      bytes += b.length;
+      if (bytes > GRADER_TREE_MAX_BYTES) return { why: `it holds more than ${GRADER_TREE_MAX_BYTES} bytes` };
+      h.update(`f\0${rel}\0${b.length}\0`); h.update(b);
+    } else h.update(`o\0${rel}\0`);
+  }
+  return { digest: h.digest("hex") };
+}
+
+/**
+ * A2: what `stwin start` records, before any participant runs, for every check
+ * that names a machine-owned grader under a directory the operator names
+ * (`graderRoots`): `{ [script as the contract spells it]: { root, digest } }`,
+ * or null when there is none. verify() compares (see graderForm).
+ */
+export function graderDigestsAt(preds, graderRoots) {
+  const out = {};
+  const roots = (graderRoots || []).filter((r) => typeof r === "string" && isAbsolute(r));
+  for (const p of preds || []) {
+    const words = p && typeof p.run === "string" && /^'?\//.test(p.run) ? literalWords(p.run) : null;
+    if (!words || words.length < 2 || !isAbsolute(words[1])) continue;
+    let rp;
+    try { rp = realpathSync(words[1]); } catch { continue; }
+    for (const g of roots) {
+      let rg;
+      try { rg = realpathSync(g); } catch { continue; }
+      if (!within(rg, rp)) continue;
+      const d = graderTreeDigest(rg);
+      if (d.digest) out[words[1]] = { root: rg, digest: d.digest };
+      break;
+    }
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /**
