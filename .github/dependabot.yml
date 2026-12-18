@@ -12,6 +12,12 @@ updates:
       # hono 4 (closed #9). Take it when the MCP SDK moves.
       - dependency-name: hono
         update-types: ["version-update:semver-major"]
+      # React 19.3 takes the main chunk to 1,017 kB, over the 1,000 kB budget
+      # in test/the-office-does-not-ship-every-room-on-first-paint (kept on 19.2).
+      - dependency-name: react
+        versions: [">=19.3.0"]
+      - dependency-name: react-dom
+        versions: [">=19.3.0"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
