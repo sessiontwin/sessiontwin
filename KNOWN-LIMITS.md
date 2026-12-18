@@ -276,7 +276,7 @@ Named residuals, open by design or not measured:
   What GO1 does close: a `TestMain` the employee adds that runs nothing, a
   `go.mod` the employee adds to carve a base package out of `./...`, a skip the
   base file does not declare, and `GOFLAGS` from the environment or from
-  `go env -w`'s file (`stwin` test
+  `go env -w`'s file (stwin
   `test/attack/a-go-suite-is-read-not-trusted.test.js`, each guard reverted
   alone to watch its named test fail).
 - **go needs its modules already cached.** The graded command has no network,
