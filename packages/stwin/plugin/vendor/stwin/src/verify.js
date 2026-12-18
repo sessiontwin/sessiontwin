@@ -136,7 +136,7 @@ import { join, relative, resolve, isAbsolute, dirname, delimiter } from "node:pa
 // is gone.
 import { runCommand, isRemoteProvenance, DEFAULT_COMMAND_TIMEOUT_MS, scrubVerifierEnv, isExecutableFile, splitConjunction, tokenizeCommand, tokenizeConjunction } from "./command.js";
 import { egressSandbox, writeDenyGaps } from "./egress.js";
-import { allowlisted, lockToBase, collector, obligationsMet, fileHolds, pytestConfig, isolatedRun, pythonPreflight, stdlibNames, importableNames, shadowWhy } from "./exam.js";
+import { allowlisted, lockToBase, collector, obligationsMet, fileHolds, pytestConfig, isolatedRun, pythonPreflight, stdlibNames, importableNames, shadowWhy, assertGuardWhy } from "./exam.js";
 import { runnerSurfaces, surfaceChanges, WATCH_NOT_COVERED } from "./runner-surfaces.js";
 // A declared constraint with no predicate is named on the verdict rather than
 // counted as met; one that carries a command is graded like any predicate. See
@@ -5620,6 +5620,7 @@ export function verify(contract, repo, { executor, verifier, baseRev, preflight 
         else if (!examLock?.ok) why = examLock?.why || "the exam could not be locked to the base commit";
         else if (unlocked) why = `\`${unlocked.path}\` did not exist at the base commit as a plain file, so \`${unlocked.runner} ${unlocked.path}\` would run a check the mission wrote`;
         else if (!rep || rep.why) why = rep?.why || "the runner's machine report was not collected";
+        else if (assertGuardWhy(rep)) why = assertGuardWhy(rep);
         else if (fileNo) why = fileNo.why || `\`${fileNo.part.flag === "grep" ? `grep -q ${fileNo.part.word}` : `test ${fileNo.part.flag}`} ${fileNo.part.path}\` does not hold when this verifier looks itself`;
         else {
           met = obligationsMet(plan.parts, examLock, rep, checkout);

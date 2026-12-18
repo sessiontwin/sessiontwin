@@ -82,7 +82,6 @@ import { lstatSync, statSync, existsSync, mkdirSync, writeFileSync, rmSync, read
 import { execFileSync } from "node:child_process";
 import { join, dirname, relative, isAbsolute, basename } from "node:path";
 import { tmpdir } from "node:os";
-import { pathToFileURL } from "node:url";
 import { isSpecPath } from "./spec.js";
 import { tokenizeCommand, splitConjunction } from "./command.js";
 
@@ -1191,7 +1190,8 @@ export function obligationsFor(part, specFiles) {
 
 /**
  * W2-B-3: the assertion guard every node process of a graded command preloads
- * (`--import`, through the collector's NODE_OPTIONS), before any test file or
+ * (`--require`, through the collector's NODE_OPTIONS: unlike `--import` it is
+ * accepted by every node the package's engines allow, 18.0 included), before any test file or
  * product module is loaded.
  *
  * Measured 2026-12-18: `import assert from "node:assert/strict"; assert.equal
@@ -1220,10 +1220,9 @@ export function obligationsFor(part, specFiles) {
  * listeners (no canary line — the lock itself still holds). In-process: the
  * code under test shares the process with the assertion that grades it.
  */
-const assertGuard = (out) => `import { appendFileSync } from "node:fs";
-import { createRequire } from "node:module";
+const assertGuard = (out) => `"use strict";
+const { appendFileSync } = require("node:fs");
 const OUT = ${JSON.stringify(out)};
-const require = createRequire(import.meta.url);
 const say = (line) => { try { appendFileSync(OUT, JSON.stringify({ pid: process.pid, ...line }) + "\\n"); } catch { /* the canary line is then missing */ } };
 try {
   const assert = require("node:assert");
@@ -1371,7 +1370,7 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
   // (\`a && b\`, an npm script and its pre/post) adds to the one report.
   writeFileSync(reporter, nodeReporter(nodeOut));
   // W2-B-3: preloaded into every node process the graded command starts.
-  const guard = join(dir, "assert-guard.mjs");
+  const guard = join(dir, "assert-guard.cjs");
   const guardOut = join(dir, "assert-guard.jsonl");
   writeFileSync(guard, assertGuard(guardOut));
   const pyRunner = join(dir, "pyrun.py");
@@ -1392,7 +1391,7 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
   const ini = pytestIni || ownIni;
   const unsafe = /["\\\n]/.test(dir) || (checkout != null && /["\\\n]/.test(checkout)) || /["\\\n]/.test(ini);
   const env = unsafe ? null : {
-    NODE_OPTIONS: `--import="${pathToFileURL(guard).href}" --test-reporter=tap --test-reporter-destination=stdout --test-reporter="${reporter}" --test-reporter-destination=stderr`,
+    NODE_OPTIONS: `--require="${guard}" --test-reporter=tap --test-reporter-destination=stdout --test-reporter="${reporter}" --test-reporter-destination=stderr`,
     PYTEST_ADDOPTS: `-p no:cacheprovider --import-mode=append -o junit_family=xunit1 --junitxml="${junit}" -c "${ini}"`
       + (checkout ? ` --rootdir="${checkout}" --confcutdir="${checkout}"` : ""),
     PYTHONNOUSERSITE: "1",
