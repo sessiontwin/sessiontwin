@@ -1,0 +1,19 @@
+{
+  "name": "sessiontwin-verify",
+  "version": "0.1.0",
+  "description": "Done gate for GitHub Copilot CLI. A Stop and SubagentStop hook refuses 'done' until the bar you committed (.stwin/done-when, or your detected test command) passes on a clean copy of the work; every verdict gets a hash-chained receipt in .stwin/receipts. A local MCP server reads and proposes the bar, runs the check, and reads receipts. See KNOWN-LIMITS.",
+  "author": {
+    "name": "SessionTwin"
+  },
+  "license": "Apache-2.0",
+  "keywords": [
+    "verification",
+    "done-gate",
+    "stop-hook",
+    "receipts",
+    "copilot"
+  ],
+  "skills": "./skills/",
+  "hooks": "./engines/copilot/hooks.json",
+  "mcpServers": "./engines/copilot/mcp.json"
+}

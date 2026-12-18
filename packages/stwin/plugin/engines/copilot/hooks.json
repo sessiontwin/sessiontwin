@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/gate-hook.mjs\" --engine copilot",
+        "timeoutSec": 120
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/gate-hook.mjs\" --engine copilot",
+        "timeoutSec": 2100
+      }
+    ],
+    "SubagentStop": [
+      {
+        "type": "command",
+        "bash": "node \"$PLUGIN_ROOT/hooks/gate-hook.mjs\" --engine copilot",
+        "timeoutSec": 2100
+      }
+    ]
+  }
+}
