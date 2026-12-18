@@ -316,9 +316,9 @@ to see that the stwin Stop hook is listed.
   separate install (`stwin hooks install`), not part of this plugin.
 - **The verifier runs your project's own code**, so a check can still be forged
   in the ways listed as OPEN in
-  [KNOWN-LIMITS](../../../KNOWN-LIMITS.md): for example a test turned into a
-  skip by product code, or the shell spellings that turn a composed check into
-  one program. A PASS means "your committed check, run on a clean copy, said
+  [KNOWN-LIMITS](../../../KNOWN-LIMITS.md): for example product code that disarms
+  the assertion (`assert.equal = () => {}`), or an added test file whose exit
+  handler rewrites the runner's report. A PASS means "your committed check, run on a clean copy, said
   yes", not "the work is right".
 - **Same user, same machine.** Claude runs as you. It can edit the gate's state
   (in the plugin's data directory) and the receipts file. The hash chain detects
