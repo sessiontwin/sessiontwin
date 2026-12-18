@@ -173,4 +173,24 @@ describe("the other half — an empty run is caught for node, not only python", 
     assert.equal(r.verdict, "INCONCLUSIVE");
     assert.match(r.results[0].detail, /ran nothing/);
   });
+
+  test("…and with the spec reporter, which node 24 prints by default, it is INCONCLUSIVE too", { timeout: 120_000 }, () => {
+    // MEASURED 2026-12-18, node 24.22.3: `node --test` over no test files prints
+    // `ℹ tests 0` and no TAP line, and the case above graded it with no
+    // "ran nothing" at all. Naming the reporter puts that output on every node.
+    const dir = mkdtempSync(join(tmpdir(), "stwin-empty-spec-"));
+    made.push(dir);
+    const g = (...a) => execFileSync("git", a, { cwd: dir, stdio: "ignore" });
+    g("init", "-q"); g("config", "user.email", "t@t.dev"); g("config", "user.name", "t");
+    g("config", "commit.gpgsign", "false");
+    writeFileSync(join(dir, "package.json"),
+      JSON.stringify({ name: "e", version: "1.0.0", scripts: { test: "node --test --test-reporter=spec" } }, null, 2));
+    writeFileSync(join(dir, "index.js"), "export const x = 1;\n");
+    g("add", "-A"); g("commit", "-q", "-m", "init");
+
+    const r = verify(CONTRACT, dir, WHO);
+    assert.notEqual(r.verdict, "PASS", "a suite that collected nothing was graded as work done");
+    assert.equal(r.verdict, "INCONCLUSIVE");
+    assert.match(r.results[0].detail, /ran nothing/, r.results[0].detail);
+  });
 });
