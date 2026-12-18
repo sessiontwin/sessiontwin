@@ -934,6 +934,12 @@ export function pythonPreflight(pred, plan, lock, stdlib, importable = null) {
   }
   const found = [];   // { name, path, python }
   for (const p of lock.added || []) {
+    // A committed `__pycache__/` is never read: every graded command gets a
+    // fresh PYTHONPYCACHEPREFIX of its own (src/verify.js `withFreshPyCache`).
+    // Its `__init__.cpython-3XX.pyc` is not a package named `__pycache__`, and
+    // reading it as one refused every repository whose tests had been run once
+    // before a `git add -A` (measured: product-check P3 on the CI runner).
+    if (p.split("/").includes("__pycache__")) continue;
     for (const [d, python] of dirs) {
       if (d && !p.startsWith(d + "/")) continue;
       const rest = (d ? p.slice(d.length + 1) : p).split("/");
