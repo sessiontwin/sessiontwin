@@ -78,8 +78,8 @@
   "dependencies": {
     "@rive-app/canvas": "^2.60.0",
     "@supabase/supabase-js": "^2.120.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
+    "react": "^19.2.9",
+    "react-dom": "^19.2.9",
     "react-router-dom": "^7.18.8"
   },
   "bin": {
@@ -87,7 +87,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.1",
-    "playwright": "1.55.1",
+    "playwright": "1.66.0",
     "sharp": "^0.35.6",
     "vite": "^8.4.4"
   }
