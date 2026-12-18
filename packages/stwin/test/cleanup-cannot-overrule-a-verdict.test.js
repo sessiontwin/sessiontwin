@@ -40,12 +40,10 @@ import fs, { mkdtempSync, writeFileSync, readdirSync, existsSync, lstatSync, chm
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
 
 import { verify } from "../src/verify.js";
 import { decideSync } from "../src/verifiers/index.js";
-import { handTo, unprivileged } from "./helpers/unprivileged.js";
+import { isUnprivilegedChild, runArmsAs, unprivileged } from "./helpers/unprivileged.js";
 
 const ARMS = [
   "THE DEFECT: a graded test that leaves a read-only directory still gets its PASS, and the checkout is removed",
@@ -53,9 +51,7 @@ const ARMS = [
   "removal made impossible: still PASS, and the leftover directory is SAID on the result, never thrown",
 ];
 const WHO = unprivileged();
-// Set only on the child this file spawns as an unprivileged uid; no product code reads it.
-const IS_CHILD = process.env.STWIN_TEST_UNPRIVILEGED_CHILD === "1";
-if (IS_CHILD && !WHO.already) throw new Error("STWIN_TEST_UNPRIVILEGED_CHILD: this child is root, so it would measure nothing");
+isUnprivilegedChild(); // throws if the child spawned below came up as root
 
 const savedTmp = process.env.TMPDIR;
 let privateTmp = null;
@@ -106,32 +102,8 @@ const contract = { outcomes: [{ id: "t", run: "node t.js" }] };
 const who = { executor: "a", verifier: "b" };
 
 if (!WHO.already) describe("cleanup cannot overrule a verdict", () => {
-  test(`as root, every arm runs as an unprivileged uid, where a 0555 directory is one git cannot remove`, () => {
-    assert.ok(!WHO.refused, `HARNESS: running as root, and no uid for which permissions hold could be had, so no arm here measures anything: ${WHO.refused}`);
-    const home = mkdtempSync(join(tmpdir(), "stwin-cleanup-verdict-home-"));
-    try {
-      handTo(home, WHO);
-      const env = { ...process.env, STWIN_TEST_UNPRIVILEGED_CHILD: "1", HOME: home, TMPDIR: home, XDG_CONFIG_HOME: join(home, ".config") };
-      // NODE_TEST_CONTEXT is how node:test recognises its own child; without
-      // dropping it the nested run refuses to run the file at all.
-      delete env.NODE_TEST_CONTEXT;
-      const out = spawnSync(process.execPath, ["--test", "--test-reporter=tap", fileURLToPath(import.meta.url)], {
-        uid: WHO.uid, gid: WHO.gid, cwd: home, encoding: "utf8", env, timeout: 300_000,
-      });
-      const tail = `${out.stdout}\n${out.stderr}`.slice(-3000);
-      assert.equal(out.error, undefined, `harness failure — the nested node --test did not start as ${WHO.name}: ${out.error?.message}`);
-      for (const name of ARMS) {
-        const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        assert.match(out.stdout, new RegExp(`^\\s*(?:not )?ok \\d+ - ${esc}$`, "m"),
-          `harness failure, not a product failure — the nested run as ${WHO.name} never reached "${name}":\n${tail}`);
-        assert.match(out.stdout, new RegExp(`^\\s*ok \\d+ - ${esc}$`, "m"), `as ${WHO.name} (uid ${WHO.uid}): "${name}" failed:\n${tail}`);
-      }
-      assert.equal(out.status, 0, tail);
-      assert.match(out.stdout, /^# pass 3$/m, `all three arms ran and passed as ${WHO.name}:\n${tail}`);
-      assert.match(out.stdout, /^# fail 0$/m, tail);
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
+  test("as root, every arm runs as an unprivileged uid, where a 0555 directory is one git cannot remove", () => {
+    runArmsAs(WHO, import.meta.url, ARMS);
   });
 });
 

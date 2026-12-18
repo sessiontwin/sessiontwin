@@ -24,10 +24,12 @@
  * `handTo(path, who)` / `takeBack(path)` chown a tree to that uid and back to
  * this process's, without following symlinks — for files the child must own.
  */
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, chownSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 let cached = null;
 
@@ -89,3 +91,49 @@ export function handTo(path, who) { chownTree(path, who.uid, who.gid); }
 
 /** Give the tree at `path` back to this process's uid/gid. */
 export function takeBack(path) { chownTree(path, process.getuid(), process.getgid()); }
+
+/**
+ * As root: run the node:test file `fileUrl` in a child `node --test` as `who`,
+ * with a private HOME/TMPDIR it owns and STWIN_TEST_UNPRIVILEGED_CHILD=1, and
+ * require every name in `arms` to come back `ok` — a name that never comes back
+ * is a HARNESS failure (the child did not reach it), never a pass. `extraArgs`
+ * go before the file (e.g. a --test-name-pattern). Returns the child's stdout.
+ */
+export function runArmsAs(who, fileUrl, arms, { extraArgs = [], env: extraEnv = {}, timeout = 300_000 } = {}) {
+  if (who.refused) throw new assert.AssertionError({ message: `HARNESS: running as root, and no uid for which permissions hold could be had, so these arms measure nothing here: ${who.refused}` });
+  const home = mkdtempSync(join(tmpdir(), "stwin-unprivileged-run-"));
+  try {
+    chmodSync(home, 0o700);
+    handTo(home, who);
+    const env = { ...process.env, ...extraEnv, STWIN_TEST_UNPRIVILEGED_CHILD: "1", HOME: home, TMPDIR: home, XDG_CONFIG_HOME: join(home, ".config") };
+    // NODE_TEST_CONTEXT is how node:test recognises its own child; without
+    // dropping it the nested run refuses to run the file at all.
+    delete env.NODE_TEST_CONTEXT;
+    const out = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...extraArgs, fileURLToPath(fileUrl)], {
+      uid: who.uid, gid: who.gid, cwd: home, encoding: "utf8", env, timeout,
+    });
+    const tail = `${out.stdout}\n${out.stderr}`.slice(-3000);
+    assert.equal(out.error, undefined, `HARNESS: the nested node --test did not start as ${who.name}: ${out.error?.message}`);
+    for (const name of arms) {
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      assert.match(out.stdout, new RegExp(`^\\s*(?:not )?ok \\d+ - ${esc}$`, "m"),
+        `HARNESS, not a product failure — the nested run as ${who.name} never reached "${name}":\n${tail}`);
+      assert.match(out.stdout, new RegExp(`^\\s*ok \\d+ - ${esc}$`, "m"), `as ${who.name} (uid ${who.uid}): "${name}" failed:\n${tail}`);
+    }
+    assert.equal(out.status, 0, tail);
+    assert.match(out.stdout, new RegExp(`^# pass ${arms.length}$`, "m"), `exactly the ${arms.length} arms ran and passed as ${who.name}:\n${tail}`);
+    assert.match(out.stdout, /^# fail 0$/m, tail);
+    return out.stdout;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+/** True in the child runArmsAs spawned. Throws if that child is root — it would measure nothing. */
+export function isUnprivilegedChild() {
+  if (process.env.STWIN_TEST_UNPRIVILEGED_CHILD !== "1") return false;
+  if (typeof process.getuid === "function" && process.getuid() === 0) {
+    throw new Error("STWIN_TEST_UNPRIVILEGED_CHILD is set but this process is root, so it would measure nothing");
+  }
+  return true;
+}

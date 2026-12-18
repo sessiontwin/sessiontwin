@@ -21,6 +21,12 @@
  *
  * Every arm runs with a PRIVATE $TMPDIR, so "no stwin-pyc-* is left" counts this
  * file's own directories and not the other lanes sharing the machine.
+ *
+ * AS ROOT. Root removes a non-empty 0555 directory, so as root the first rmSync
+ * never fails and THE DEFECT arm passed with the fix reverted. As root the arms
+ * run unchanged in a child `node --test` of this file as an unprivileged uid
+ * measured to be refused a 0000 file (test/helpers/unprivileged.js), and each
+ * arm's name must come back ok. No such uid: HARNESS, never a pass.
  */
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -31,6 +37,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { verify } from "../src/verify.js";
+import { isUnprivilegedChild, runArmsAs, unprivileged } from "./helpers/unprivileged.js";
+
+const ARMS = [
+  "THE DEFECT: a graded command that leaves a read-only dir in its cache still gets its PASS, and the cache is removed",
+  "removal made impossible: still PASS, and the leftover cache is SAID on the result, never thrown",
+];
+const WHO = unprivileged();
+isUnprivilegedChild(); // throws if the child spawned below came up as root
 
 const savedTmp = process.env.TMPDIR;
 let privateTmp = null;
@@ -82,7 +96,13 @@ const contract = { outcomes: [{ id: "t", run: "node t.js" }] };
 // which is the claim this file makes about the verifier; nothing else changes.
 const who = { executor: "a", verifier: "b" };
 
-describe("the bytecode cache's cleanup cannot overrule a verdict", () => {
+if (!WHO.already) describe("the bytecode cache's cleanup cannot overrule a verdict", () => {
+  test("as root, every arm runs as an unprivileged uid, where a 0555 directory is one rmSync cannot remove", () => {
+    runArmsAs(WHO, import.meta.url, ARMS);
+  });
+});
+
+if (WHO.already) describe("the bytecode cache's cleanup cannot overrule a verdict", () => {
   before(() => {
     privateTmp = realpathSync(mkdtempSync(join(tmpdir(), "stwin-pyc-verdict-")));
     process.env.TMPDIR = privateTmp;
