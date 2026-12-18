@@ -128,16 +128,28 @@ test("test/loud-describe.js turns a throwing describe body into a failing test a
   assert.match(out, /HARNESS: later/, out);
 });
 
-test("the same throw under node:test's own describe exits 0 — the reason the wrapper exists", () => {
+// nodejs/node#62282 ("set non-zero exit code when suite errors occur") shipped
+// in 24.15.0 and 25.9.0, and 26.0.0 branched after it (their changelogs).
+// MEASURED 2026-12-18: 22.23.5 and 24.0.0 exit 0, 24.22.3 exits 1. Node 22
+// still swallows, and CI runs 22: that is where the wrapper earns its place.
+const [MAJOR, MINOR] = process.versions.node.split(".").map(Number);
+const NODE_FAILS_A_THROWING_SUITE = MAJOR >= 26 || (MAJOR === 25 && MINOR >= 9) || (MAJOR === 24 && MINOR >= 15);
+
+test("the same throw under node:test's own describe exits 0 before node 24.15 — the reason the wrapper exists", () => {
   const { status, out } = runFixture([
     'import { describe, it } from "node:test";',
     'describe("sync", () => { throw new Error("HARNESS: swallowed"); it("never registered", () => {}); });',
     "",
   ].join("\n"));
-  // If a future Node makes this non-zero, the wrapper is redundant, not wrong;
-  // this case then tells whoever reads it that the reason changed.
-  assert.equal(status, 0, `node:test's describe no longer swallows a body throw on ${process.version}:\n${out}`);
+  // Either way the suite counts no failing test: only the exit code differs.
   assert.match(out, /# fail 0/, out);
+  assert.match(out, /HARNESS: swallowed/, `harness failure — the fixture's describe body never ran:\n${out}`);
+  if (NODE_FAILS_A_THROWING_SUITE) {
+    // The wrapper is redundant here, not wrong.
+    assert.notEqual(status, 0, `node ${process.version} should exit non-zero on a throwing describe body (nodejs/node#62282):\n${out}`);
+  } else {
+    assert.equal(status, 0, `node:test's describe no longer swallows a body throw on ${process.version}:\n${out}`);
+  }
 });
 
 // Rule 11 in the other direction: a wrapper that fails every suite is not a
