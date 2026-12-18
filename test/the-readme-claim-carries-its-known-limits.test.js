@@ -162,12 +162,28 @@ test("README.md: each limit the first screen names carries the page's verdict wo
     const want = verdictOf(limits, t.section);
     assert.ok(want && want.length >= 2, `HARNESS: ${LIMITS} section ${t.section} yields no verdict to compare with (${JSON.stringify(want)})`);
   }
-  assert.ok(verdictOf(limits, 4).includes("UNVERIFIED"), "HARNESS: section 4 no longer says UNVERIFIED; re-read the page before trusting this check");
+  for (const t of TOPICS) {
+    const want = verdictOf(limits, t.section);
+    assert.ok(want.includes("open") || want.includes("closed"), `HARNESS: ${LIMITS} section ${t.section}'s heading says neither (OPEN) nor (CLOSED); re-read the page before trusting this check`);
+  }
   assert.equal(verdictWordsProblem(read("README.md"), limits), null);
 });
 
+/**
+ * A page of the shape KNOWN-LIMITS.md has, fixed here so the meaning checks
+ * below keep testing meaning whatever the real page's verdicts are today: it
+ * carries a (CLOSED) heading, an UNVERIFIED residual and the evidence dates.
+ */
+const SAMPLE_LIMITS = [
+  "# Known limits", "",
+  "## 2. Five shell spellings (CLOSED)", "", "Measured 2026-10-24; refused since 2026-12-18.", "",
+  "## 3. An empty test file (CLOSED)", "", "Measured 2026-10-26; refused since 2026-12-18.", "",
+  "## 4. Four hook gaps (CLOSED)", "", "Recorded 2026-10-24. Six more: **UNVERIFIED** as reproduced.", "",
+  "## 5. Next", "",
+].join("\n");
+
 test("rule 9: the verdict check reads meaning — the old present-tense wording fails re-wrapped, the honest one passes re-wrapped", () => {
-  const limits = read(LIMITS);
+  const limits = SAMPLE_LIMITS;
   const head = "# T\n\n**An employee cannot mark its own work done.** A verifier writes it.\n\n";
   const old = head + "**Known holes: [`KNOWN-LIMITS.md`](KNOWN-LIMITS.md).** The verifier runs the\nemployee's own tests, *five shell spellings* and an empty\ntest file can still forge a PASS, and four runtime hook gaps let an employee\nact ungoverned.\n\n---\n";
   assert.match(String(verdictWordsProblem(old, limits)), /hook gaps lacks .*UNVERIFIED/, "the 2026-10-29 wording, stating the hook gaps as present fact, was accepted");

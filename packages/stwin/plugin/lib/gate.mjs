@@ -252,7 +252,7 @@ export function failingTestNames(output) {
  * NO_CHANGE and NOT_CHECKED are not verdicts: nothing was graded. `startTree`,
  * when given, is the tree the session started with; an unchanged tree is NO_CHANGE.
  */
-export function check(projectDir, { base = null, startTree = null } = {}) {
+export function check(projectDir, { base = null, startTree = null, gradeUnchanged = false } = {}) {
   const repo = repoOf(projectDir);
   if (repo.why) return { verdict: "NOT_CHECKED", why: repo.why };
   const { top, gitDir, commonDir, head } = repo;
@@ -269,7 +269,10 @@ export function check(projectDir, { base = null, startTree = null } = {}) {
   // rewrite (B2); a commit made during the session is a change even when its
   // tree equals the start tree, and with HEAD where it was, the bar file in it
   // is the base's own, so no committed change to the bar can hide here.
-  if (snap.tree === compareTo && head === baseRev) return { verdict: "NO_CHANGE", top, base: baseRev, head, snapshot: snap.commit, why: "no file changed and HEAD did not move since the session started" };
+  // W2-B-2: with gradeUnchanged the unchanged tree is graded like any other
+  // (the caller decides when "no change" is not enough to let a stop through).
+  const unchanged = snap.tree === compareTo && head === baseRev;
+  if (unchanged && !gradeUnchanged) return { verdict: "NO_CHANGE", top, base: baseRev, head, snapshot: snap.commit, tree: snap.tree, why: "no file changed and HEAD did not move since the session started" };
   const bar = readBar(top, baseRev);
   if (!bar.command) return { verdict: "NOT_CHECKED", top, base: baseRev, head, snapshot: snap.commit, why: bar.why };
   let graded = null;
@@ -302,7 +305,7 @@ export function check(projectDir, { base = null, startTree = null } = {}) {
     reason = `the check could not run: \`${bar.command}\` exited ${exits.join(", ")} (${exits[0] === 126 ? "a program it starts could not be executed" : "a program it starts was not found"}), and no test reported a failure`;
   }
   return {
-    verdict, top, base: baseRev, head, snapshot: snap.commit, bar,
+    verdict, top, base: baseRev, head, snapshot: snap.commit, tree: snap.tree, unchanged, bar,
     graded: `${GRADED_PHRASE} (tracked and untracked files, .gitignore respected), with the committed test files restored from the base commit ${baseRev.slice(0, 12)} before the bar ran`,
     reason,
     failing, details,
@@ -649,8 +652,14 @@ export function validSessionRecord(top, sessionId, file) {
   if (a?.session !== r.session) differs.push("session");
   if (a?.base !== r.base) differs.push("base");
   if ((a?.startTree ?? null) !== r.startTree) differs.push("start tree");
+  // L12-1 / settings: recorded at the start, compared at every stop; a record
+  // rewritten to hide a change must also rewrite its anchor receipt.
+  if ((a?.plugin?.digest ?? null) !== (r.plugin?.digest ?? null)) differs.push("plugin digest");
+  if (canonical(a?.switchOffs ?? null) !== canonical(r.switchOffs ?? null)) differs.push("settings that switch the gate off");
   if (differs.length) return { ok: false, problem: "disagrees", why: `the session-start record (${file}) disagrees with session-start receipt #${r.anchor.seq} in ${RECEIPTS_REL} (${differs.join(", ")}), so one of them was rewritten` };
-  return { ok: true, base: r.base, startTree: r.startTree, anchor: r.anchor, session: r.session };
+  return { ok: true, base: r.base, startTree: r.startTree, anchor: r.anchor, session: r.session,
+    plugin: r.plugin && typeof r.plugin === "object" ? r.plugin : null, switchOffs: Array.isArray(r.switchOffs) ? r.switchOffs : null,
+    transcript: typeof r.transcript === "string" ? r.transcript : null };
 }
 
 /** Write the record atomically; true only when it reads back valid. */
@@ -721,4 +730,250 @@ export function firstNotice(env, where, sessionId, kind) {
   try { fs.lstatSync(file); return false; } catch { /* not said yet */ }
   try { if (!unsafeStateFile(file)) writeAtomic(file, "{}"); } catch { /* said again next time: louder, never quieter */ }
   return true;
+}
+
+// ---------- the gate's own files (L12-1) ----------
+//
+// SessionStart records a digest of every file the hook and the verifier are
+// made of; a Stop whose digest differs blocks INCONCLUSIVE. Same user, same
+// machine: an edit that also rewrites this comparison is not caught, and a
+// hook that is not run at all cannot compare anything. It catches an edit to
+// the files that leaves the comparison in place, or one that was made and
+// undone while a later stop still sees it.
+
+const PLUGIN_DIGEST_DIRS = [".claude-plugin", "hooks", "lib", "mcp", "vendor"];
+
+/** { digest, files: { rel: sha256 } } over the plugin's code and manifests; a file that cannot be read is named, never skipped. */
+export function pluginDigest(root = PLUGIN_ROOT) {
+  const files = {};
+  const walk = (rel) => {
+    const abs = path.join(root, rel);
+    let st;
+    try { st = fs.lstatSync(abs); } catch (e) { files[rel] = `unreadable:${e.code || e}`; return; }
+    if (st.isDirectory()) {
+      for (const n of fs.readdirSync(abs).sort()) {
+        if (rel === "hooks" && n === "test") continue;
+        walk(path.join(rel, n));
+      }
+    } else if (st.isSymbolicLink()) files[rel] = `link:${fs.readlinkSync(abs)}`;
+    else if (st.isFile()) {
+      try { files[rel] = createHash("sha256").update(fs.readFileSync(abs)).digest("hex"); }
+      catch (e) { files[rel] = `unreadable:${e.code || e}`; }
+    }
+  };
+  for (const d of PLUGIN_DIGEST_DIRS) {
+    if (fs.existsSync(path.join(root, d)) || d !== "vendor") walk(d);
+  }
+  const digest = createHash("sha256").update(canonical(files)).digest("hex");
+  return { digest, files };
+}
+
+/** The files whose digest differs between two pluginDigest() results. */
+export function pluginChanges(before, now) {
+  const names = new Set([...Object.keys(before || {}), ...Object.keys(now || {})]);
+  return [...names].sort().filter((n) => (before || {})[n] !== (now || {})[n]);
+}
+
+// ---------- switching the gate off through settings (NOT_MEASURED → reported) ----------
+//
+// Claude Code reads .claude/settings.json and .claude/settings.local.json in
+// the project, and settings.json in the user's config directory. Three entries
+// there switch this gate off: STWIN_GATE=0 (or false/off/no) under `env`,
+// `disableAllHooks: true`, and this plugin set to false under `enabledPlugins`.
+// Whether Claude Code applies a change to them in the session that made it is
+// NOT_MEASURED; the gate records which of them are present when the session
+// starts, and a stop that runs reports any that appeared since.
+
+export const PLUGIN_NAME = "sessiontwin-verify";
+const OFF_VALUES = ["0", "false", "off", "no"];
+
+/** Where Claude Code reads settings from, as [label, absolute path]. */
+export function settingsFiles(env, dirs) {
+  const out = [];
+  const seen = new Set();
+  for (const d of dirs.filter(Boolean)) {
+    for (const n of ["settings.json", "settings.local.json"]) {
+      const f = path.join(d, ".claude", n);
+      if (!seen.has(f)) { seen.add(f); out.push([`project .claude/${n}`, f]); }
+    }
+  }
+  const cfg = env.CLAUDE_CONFIG_DIR || (env.HOME ? path.join(env.HOME, ".claude") : null);
+  if (cfg) {
+    const f = path.join(cfg, "settings.json");
+    if (!seen.has(f)) out.push(["user settings.json", f]);
+  }
+  return out;
+}
+
+/** The settings entries that switch this gate off, each a short label naming the file (no absolute path). */
+export function gateSwitchOffs(env, dirs) {
+  const found = [];
+  for (const [label, file] of settingsFiles(env, dirs)) {
+    let s;
+    try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch { continue; }
+    if (!s || typeof s !== "object") continue;
+    const v = s.env && typeof s.env === "object" ? s.env.STWIN_GATE : undefined;
+    if (v !== undefined && OFF_VALUES.includes(String(v).trim().toLowerCase())) found.push(`${label}: env.STWIN_GATE=${String(v)}`);
+    if (s.disableAllHooks === true) found.push(`${label}: disableAllHooks=true`);
+    if (s.enabledPlugins && typeof s.enabledPlugins === "object") {
+      for (const [k, on] of Object.entries(s.enabledPlugins)) {
+        if (on === false && (k === PLUGIN_NAME || k.startsWith(`${PLUGIN_NAME}@`))) found.push(`${label}: enabledPlugins["${k}"]=false`);
+      }
+    }
+  }
+  return found.sort();
+}
+
+// ---------- the transcript as a witness the hook does not write (L12-1, W2-B-2) ----------
+
+/** Tools that cannot change a file. Anything else (Bash, Write, an MCP tool, a subagent) may have. */
+export const READ_ONLY_TOOLS = new Set(["Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "TodoWrite", "ToolSearch",
+  "AskUserQuestion", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "ExitPlanMode", "EnterPlanMode"]);
+
+function transcriptEntries(file) {
+  if (!file) return null;
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch { return null; }
+  const out = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try { out.push(JSON.parse(line)); } catch { /* a line being written */ }
+  }
+  return out;
+}
+
+/**
+ * Did this session call a tool that can change files? true / false, or null
+ * when its transcript cannot be read (callers treat null as "it may have").
+ */
+export function sessionMayHaveChangedFiles(file) {
+  const entries = transcriptEntries(file);
+  if (!entries) return null;
+  for (const e of entries) {
+    const content = e?.message?.content;
+    if (!Array.isArray(content)) continue;
+    if (content.some((b) => b?.type === "tool_use" && !READ_ONLY_TOOLS.has(b.name))) return true;
+  }
+  return false;
+}
+
+/**
+ * The turns Claude Code recorded in a session's transcript: { prompts,
+ * interrupts }, or null when it cannot be read. A turn that was not
+ * interrupted ends in a Stop, so prompts − interrupts is how many stops the
+ * session reached. A heuristic over Claude Code's transcript format, which is
+ * the vendor's and not documented: a queued prompt or a format change can
+ * miscount it, so what it finds is said as "may", never acted on as a verdict.
+ */
+export function transcriptTurns(file) {
+  const entries = transcriptEntries(file);
+  if (!entries) return null;
+  let prompts = 0; let interrupts = 0;
+  for (const e of entries) {
+    if (e?.type !== "user" || e.isMeta || e.isSidechain || e.isCompactSummary) continue;
+    const c = e.message?.content;
+    let text = null;
+    if (typeof c === "string") text = c;
+    else if (Array.isArray(c) && !c.some((b) => b?.type === "tool_result")) {
+      const t = c.find((b) => b?.type === "text");
+      if (t) text = String(t.text ?? "");
+    }
+    if (text === null) continue;
+    const s = text.trimStart();
+    if (s.startsWith("[Request interrupted by user")) { interrupts += 1; continue; }
+    if (/^<(command-name|command-message|local-command-stdout|local-command-caveat|bash-input|bash-stdout|bash-stderr)>/.test(s)) continue;
+    prompts += 1;
+  }
+  return { prompts, interrupts };
+}
+
+/** A small per-session JSON file in the state dir: read (null when absent or unreadable). */
+export function loadJson(file) {
+  try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; }
+}
+
+/** Write it; true only when it reads back. */
+export function saveJson(file, value) {
+  try {
+    if (unsafeStateFile(file)) return false;
+    writeAtomic(file, JSON.stringify(value));
+    return canonical(loadJson(file)) === canonical(value);
+  } catch { return false; }
+}
+
+// ---------- "no change" against a bar that was never seen green (W2-B-2) ----------
+
+/**
+ * The newest receipt with a verdict in `verdicts` (PASS by default) that graded exactly this work: the same base commit
+ * (so the same committed tests are restored), the same bar, and a snapshot
+ * whose tree is `tree`, in a ledger whose chain is intact up to it. null when
+ * there is none, or when anything about it cannot be read.
+ */
+export function gradedOnThisTree(top, { base, tree, command }, verdicts = ["PASS"]) {
+  const { receipts, intact, brokenAt } = readReceipts(top);
+  for (let i = receipts.length - 1; i >= 0; i--) {
+    const r = receipts[i];
+    if (!intact && (brokenAt === null || i + 1 >= brokenAt)) continue;
+    if (!verdicts.includes(r?.verdict) || (r.verdict === "PASS" && r.gaveUp) || r.base !== base || r.bar?.command !== command || typeof r.snapshot !== "string") continue;
+    let t = null;
+    try { t = treeOf(top, r.snapshot); } catch { continue; }
+    if (t === tree) return r;
+  }
+  return null;
+}
+
+// ---------- stops the gate never saw (L12-1) ----------
+
+const AUDIT_QUIET_MS = 120_000;
+
+/** The run count of `sessionId`'s main stops: { turns, reported }. */
+export function runsFile(env, top, sessionId) { return stateFile(env, top, sessionId, "runs"); }
+export function loadRuns(file) {
+  const r = loadJson(file) || {};
+  return { turns: Number.isInteger(r.turns) && r.turns >= 0 ? r.turns : 0, reported: Number.isInteger(r.reported) && r.reported >= 0 ? r.reported : 0 };
+}
+
+/**
+ * How many of a session's stops its transcript shows that the gate's run count
+ * does not, beyond those already reported: { unseen, expected, turns } or null
+ * when the transcript cannot be read.
+ */
+export function unseenStops(transcript, runs) {
+  const t = transcriptTurns(transcript);
+  if (!t) return null;
+  const expected = Math.max(0, t.prompts - t.interrupts);
+  return { unseen: Math.max(0, expected - runs.turns - runs.reported), expected, turns: runs.turns };
+}
+
+/**
+ * At a SessionStart: every earlier session in `top` whose record names its
+ * transcript, and whose transcript shows more stops than the gate ran for it,
+ * gets a NOT_CHECKED "Audit" receipt and a line on screen. A transcript written
+ * to in the last two minutes is left for later (its session may be mid-turn).
+ */
+export function auditEarlierSessions(env, top, sessionId, now = Date.now()) {
+  const dir = stateDir(env);
+  const prefix = `${path.basename(stateFile(env, top, "x", "session")).split("__")[0]}__`;
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => n.startsWith(prefix) && n.endsWith("__session.json")).sort(); } catch { return []; }
+  const said = [];
+  for (const n of names) {
+    const r = readSessionRecord(path.join(dir, n)).record;
+    if (!r || typeof r.session !== "string" || r.session === (sessionId || null) || r.top !== top || typeof r.transcript !== "string") continue;
+    let mtime = 0;
+    try { mtime = fs.statSync(r.transcript).mtimeMs; } catch { continue; }
+    if (now - mtime < AUDIT_QUIET_MS) continue;
+    const file = runsFile(env, top, r.session);
+    const runs = loadRuns(file);
+    const u = unseenStops(r.transcript, runs);
+    if (!u || u.unseen <= 0) continue;
+    const reason = `not verified: session ${r.session}'s transcript shows ${u.expected} turn(s) that reached a stop, but the gate ran for ${u.turns} of them; ${u.unseen} stop(s) may not have been checked (the hook kept from running: a different \`node\`, an edited or removed hook, the gate switched off in settings; or a turn this count misreads)`;
+    try {
+      appendReceipt(top, { event: "Audit", scope: "main", session: r.session, base: r.base ?? null, head: null, snapshot: null, bar: null,
+        verdict: "NOT_CHECKED", failing: [], details: [], reason, blocks: 0, gaveUp: false, unseenStops: u.unseen });
+      saveJson(file, { turns: runs.turns, reported: runs.reported + u.unseen });
+      said.push(`stwin: ${u.unseen} stop(s) of an earlier session (${r.session}) may not have been checked by the gate — ${reason.replace(/^not verified: /, "")}.`);
+    } catch (e) { said.push(`stwin: an earlier session (${r.session}) may have ${u.unseen} unchecked stop(s), and the receipt saying so could not be written (${e.code || e.message}).`); }
+  }
+  return said;
 }

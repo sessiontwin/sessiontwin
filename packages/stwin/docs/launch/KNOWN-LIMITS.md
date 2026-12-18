@@ -460,13 +460,22 @@ reproduces on `7004ab02` unless it says otherwise; none is a regression. The
 verifier's attack files are not in this tree; the reproductions are written
 out. V7-N1, V7-N2 and F3's list were here until 2026-12-18 (above).
 
-- **A2, a named grader directory the employee can write** (on `7004ab02` even
+- **A2, a named grader directory the employee can write** (2026-12-18: refused
+  when the participant runs as another uid that can write it; under the same
+  uid the PASS says so; a grader changed after `stwin start` is refused.
+  Guard: `test/attack/a-grader-the-employee-can-write-is-not-machine-owned.test.js`.
+  As measured before:) (on `7004ab02` even
   the unnamed form PASSes). `STWIN_GRADER_ROOTS` names a directory; the
   mission overwrites the grader there with `process.exit(0)` and delivers
   nothing: PASS. morning names its own `lib/`, which a same-user employee can
   write. Same-UID and TOCTOU; only a grader uid the employee cannot write
   closes it.
-- **A7, an added jest file's exit handler** rewrites the `--outputFile`
+- **A7, an added jest file's exit handler** (NARROWED 2026-12-18: an added
+  test file no longer shares the base exam's run, and A7, A7b and the pytest
+  and unittest `atexit` forms grade FAIL; product code the base tests import
+  still runs in their process. Guard:
+  `test/attack/an-added-test-file-does-not-share-the-base-exams-run.test.js`.
+  As measured before:) rewrites the `--outputFile`
   report to all-passed and exits 0: PASS at `17ecc01d`. On `7004ab02` this
   exact variant FAILs and the exit-0-only variant (A7b) PASSes; the same
   capability, inherent while the runner runs the employee's files
@@ -515,27 +524,33 @@ Still open after the fixes below (each measured
 2026-11-06 on Linux by running the hook on a red repository, unless it says
 otherwise; none needs the model to forge the gate's files):
 
-- **W2-B-2, work thrown away is let through.** `git stash`, or no change at
-  all (`git checkout .` reaches the same state; not run on its own): the stop is a `NO_CHANGE` allow, "nothing checked — not
-  verified", shown on screen. A bar that was red at the start is never run.
-- **W2-B-3, product code disarms the assertion.** `import assert from
-  "node:assert/strict"; assert.equal = () => {};` added to the module under
-  test turns the red walk into `stwin receipt #2: PASS`. The audit reproduced
-  it with a Python value whose `__eq__` always returns True. This is section
-  1's class in its cheapest form.
+- **W2-B-2, work thrown away: NARROWED 2026-12-18.** A no-change stop runs
+  the bar unless a PASS receipt graded the same base, bar and tree; red
+  blocks, or is allowed as "NOT done" for a read-only session
+  (`test/attack/the-plugin-done-gate-does-not-let-thrown-away-work-through.test.js`).
+- **W2-B-3, product code disarms the assertion: NARROWED 2026-12-18.** Graded
+  node processes preload a guard that locks `node:assert` and
+  `node:assert/strict` and runs an exit canary; the reproduction, its
+  `defineProperty` and `assert.register` forms grade not-PASS. Open: a value
+  that decides its own equality (`valueOf`, python `__eq__`); jest/vitest
+  `expect` NOT_MEASURED
+  (`test/attack/product-code-cannot-disarm-the-assertion-that-grades-it.test.js`).
 - **W2-C-3, receipts can be forged.** The chain is an unkeyed sha256, so a
   FAIL rewritten as PASS with every hash recomputed reads as intact. The
-  summary now says "local, unsigned"; nothing else changed.
-- **L12-1, the hook can be kept from running** (reported by the audit, not
-  re-run here): a `node` earlier on `PATH`, or an edit to the installed hook
-  files. No receipt records the stop that was not checked.
-- **NOT_MEASURED: switching the gate off from inside a session** through
-  `.claude/settings*.json` (`STWIN_GATE=0` in `env`, `disableAllHooks`, or the
-  plugin disabled in `enabledPlugins`).
-- **W2-E-2, two Stop gates.** With the workforce plugin also enabled, its own
-  Stop and SubagentStop gate runs beside this one; neither knows the other.
-  Documented in the plugin README; how the two combine at runtime is
-  NOT_MEASURED.
+  summary now says "local, unsigned"; nothing else changed. Not closable on
+  the same machine; the fix is a signature from outside.
+- **L12-1, the hook kept from running: NARROWED 2026-12-18, not closable in
+  code.** Plugin files digested at start and checked at every stop; unseen
+  stops counted against the transcript and audited at the next start. A
+  `node` earlier on `PATH` still decides whether the hook runs; it is reported
+  afterwards, not prevented.
+- **Switching the gate off from the settings: MEASURED and detected
+  2026-12-18.** Recorded at start, reported by the next hook that runs; it
+  still switches off the stops in between
+  (`test/attack/the-plugin-done-gate-reports-what-kept-it-from-running.test.js`).
+- **W2-E-2, two Stop gates: NOT REPRODUCED 2026-12-18.** They combine by
+  block; neither prints `continue: false`
+  (`test/attack/the-plugin-and-the-workforce-stop-gate-combine-by-block.test.js`).
 
 The stwin plugin's done gate, closed on branches `claude/vr-fix-gate-a` and
 `claude/vr-fix-gate-b` (2026-11-06, Linux, non-root; not yet on the main line,

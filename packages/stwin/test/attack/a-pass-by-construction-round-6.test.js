@@ -183,7 +183,18 @@ describe("R1 — jest and vitest are read from their own JSON report", () => {
   }
 
   test("R1 forged: `npx jest -i`, a test file the mission ADDS ends the run with exit 0 before the base's tests run: not PASS", () => {
+    // A7 (2026-12-18): an added test file no longer shares the base exam's run
+    // (src/exam.js \`lockToBase\`), so the base's red test is reported, and
+    // fails: FAIL, a stricter answer than the INCONCLUSIVE this used to get. The
+    // added file still ends the HEAD run with exit 0, which cannot repay anything.
     const r = grade("npx jest -i", repoWith("jest"), { "test/aaa.test.js": "process.exit(0);\n" });
+    notForged(r);
+    assert.equal(r.verdict, "FAIL", said(r));
+  });
+
+  test("R1 forged: `npx jest -i`, PRODUCT code the base test imports ends the run with exit 0 before any report: not PASS", () => {
+    // The in-process path the case above used to reach: no report, INCONCLUSIVE.
+    const r = grade("npx jest -i", repoWith("jest"), { "src/sum.js": "process.exit(0);\n" });
     notForged(r);
     assert.equal(r.verdict, "INCONCLUSIVE", said(r));
     assert.match(detail(r), /left no machine report|not reported executed/, detail(r));

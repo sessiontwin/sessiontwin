@@ -80,6 +80,7 @@
 
 import { lstatSync, statSync, existsSync, mkdirSync, writeFileSync, rmSync, readFileSync, mkdtempSync, realpathSync, chmodSync, symlinkSync, readlinkSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { join, dirname, relative, isAbsolute, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { isSpecPath } from "./spec.js";
@@ -428,7 +429,163 @@ export function graderForm(text, owned) {
   }
   const bad = data.find((a) => CODE_LOADING_ARG.test(a));
   if (bad !== undefined) return { why: `${said}: the argument \`${bad}\` is spelled like an option that loads code, and a machine-owned grader's arguments are literal data only` };
-  return { part: { kind: "grader", interpreter: i.rp, script: s.rp, argv: words } };
+  // A2 (2026-12-18): the grader-owned directory is the operator's word that the
+  // mission cannot write it. That word is measured here, for the uid the
+  // participant runs as (`owned.participant`, read by verify() from the
+  // operator's isolation settings), over everything the grader can load from
+  // that directory: the directory itself, every directory above it (one the
+  // participant can write can have the grader-owned directory renamed away and
+  // replaced), and every entry below it (typed-verifier.js imports its
+  // siblings). Measured before the change: a `path-exists` grader in a named
+  // directory the participant's uid owned, overwritten with `process.exit(0)`
+  // by the mission, graded PASS with nothing delivered.
+  let writableBy = null;
+  const who = owned?.participant;
+  if (who && typeof who === "object") {
+    if (!Number.isInteger(who.uid)) {
+      // Not measured is said, never left as a clean PASS (rule 11).
+      writableBy = { measured: false, why: String(who.why || "the uid the participant runs as is not known to this verifier") };
+    } else {
+      const w = graderWritable(home, who);
+      if (w.why) return { why: `${said}: whether the participant (uid ${who.uid}) can write the grader-owned directory \`${home}\` could not be measured: ${w.why}` };
+      if (w.paths.length) {
+        const listed = `${w.paths.slice(0, 3).map((x) => `\`${x}\``).join(", ")}${w.paths.length > 3 ? `, and ${w.paths.length - 3} more` : ""}`;
+        if (!who.sameUid) return { why: `${said}: the participant runs as uid ${who.uid}, which can write ${listed} — a grader the employee could have rewritten is not machine-owned` };
+        writableBy = { measured: true, uid: who.uid, paths: w.paths.slice(0, 20), count: w.paths.length };
+      }
+    }
+  }
+  // A2 TOCTOU narrowing: the grader-owned directory's content as `stwin start`
+  // recorded it (MissionCreated, before any participant ran) must be what is
+  // graded with now. Keyed by the script as the contract spells it.
+  const rec = owned?.digests && typeof owned.digests === "object" && Object.prototype.hasOwnProperty.call(owned.digests, script) ? owned.digests[script] : null;
+  if (rec) {
+    if (rec.root !== home) return { why: `${said}: at \`stwin start\` the grader-owned directory was \`${rec.root}\`, and it is now \`${home}\` — the grader changed after the mission began` };
+    const now = graderTreeDigest(home);
+    if (now.why) return { why: `${said}: the grader-owned directory \`${home}\` could not be read to compare with what \`stwin start\` recorded: ${now.why}` };
+    if (now.digest !== rec.digest) return { why: `${said}: the content of the grader-owned directory \`${home}\` differs from what \`stwin start\` recorded before the participant ran — the grader changed after the mission began` };
+  }
+  return { part: { kind: "grader", interpreter: i.rp, script: s.rp, argv: words, ...(writableBy ? { writableBy } : {}), ...(rec ? { digestChecked: true } : {}) } };
+}
+
+/** Bounds on what a grader-owned directory may hold for this verifier to read it whole. */
+const GRADER_TREE_MAX_ENTRIES = 20000;
+const GRADER_TREE_MAX_BYTES = 64 * 1024 * 1024;
+
+/** Every entry under `root`, depth first, sorted; `{ entries: [{ path, st }] }` or `{ why }`. */
+function graderTree(root) {
+  const out = [];
+  const walk = (d) => {
+    let names;
+    try { names = readdirSync(d).sort(); } catch (err) { return `\`${d}\` could not be listed (${err?.code || err?.message})`; }
+    for (const n of names) {
+      const p = join(d, n);
+      let st;
+      try { st = lstatSync(p); } catch (err) { return `\`${p}\` could not be examined (${err?.code || err?.message})`; }
+      out.push({ path: p, st });
+      if (out.length > GRADER_TREE_MAX_ENTRIES) return `it holds more than ${GRADER_TREE_MAX_ENTRIES} entries`;
+      if (st.isDirectory()) { const w = walk(p); if (w) return w; }
+    }
+    return null;
+  };
+  const why = walk(root);
+  return why ? { why } : { entries: out };
+}
+
+/**
+ * Could uid `who.uid` (groups `who.groups`, null when unknown) change what this
+ * entry is? Its owner can always chmod it; root can do anything; otherwise the
+ * write bit of the class it falls in. Unknown groups read a group-writable
+ * entry as writable.
+ */
+function canWrite(st, who) {
+  if (who.uid === 0 || st.uid === who.uid) return true;
+  if (st.mode & 0o020) {
+    if (!Array.isArray(who.groups) || who.groups.includes(st.gid)) return true;
+  }
+  return Boolean(st.mode & 0o002);
+}
+
+/**
+ * A2: the paths under (and above) the grader-owned directory `home` that the
+ * participant could change. `{ paths }` (empty when none) or `{ why }`.
+ * A directory it can write lets it replace any entry in it, except where the
+ * directory is sticky and the entry is not its own.
+ */
+export function graderWritable(home, who) {
+  const paths = [];
+  const stat = (p) => { try { return lstatSync(p); } catch { return null; } };
+  // Above: each ancestor that could rename the next component away.
+  const chain = [];
+  for (let d = home; ; d = dirname(d)) { chain.unshift(d); if (d === dirname(d)) break; }
+  for (let k = 0; k < chain.length - 1; k += 1) {
+    const dir = stat(chain[k]); const child = stat(chain[k + 1]);
+    if (!dir || !child) return { why: `\`${dir ? chain[k + 1] : chain[k]}\` could not be examined` };
+    if (canWrite(dir, who) && !((dir.mode & 0o1000) && child.uid !== who.uid && who.uid !== 0)) paths.push(chain[k]);
+  }
+  const top = stat(home);
+  if (!top) return { why: `\`${home}\` could not be examined` };
+  const tree = graderTree(home);
+  if (tree.why) return { why: tree.why };
+  const byPath = new Map([[home, top], ...tree.entries.map((e) => [e.path, e.st])]);
+  for (const [p, st] of byPath) {
+    if (st.isDirectory()) {
+      if (canWrite(st, who)) paths.push(p);   // add, remove or replace anything in it
+    } else if (canWrite(st, who)) paths.push(p);
+  }
+  return { paths: [...new Set(paths)] };
+}
+
+/** A2: one digest of everything under the grader-owned directory `root` —
+ *  each entry's relative path, its type, a regular file's bytes, a link's
+ *  target. `{ digest }` or `{ why }`. */
+export function graderTreeDigest(root) {
+  const tree = graderTree(root);
+  if (tree.why) return { why: tree.why };
+  const h = createHash("sha256");
+  let bytes = 0;
+  for (const { path, st } of tree.entries) {
+    const rel = relative(root, path);
+    if (st.isDirectory()) h.update(`d\0${rel}\0`);
+    else if (st.isSymbolicLink()) {
+      let t;
+      try { t = readlinkSync(path); } catch (err) { return { why: `\`${path}\` could not be read (${err?.code || err?.message})` }; }
+      h.update(`l\0${rel}\0${t}\0`);
+    } else if (st.isFile()) {
+      let b;
+      try { b = readFileSync(path); } catch (err) { return { why: `\`${path}\` could not be read (${err?.code || err?.message})` }; }
+      bytes += b.length;
+      if (bytes > GRADER_TREE_MAX_BYTES) return { why: `it holds more than ${GRADER_TREE_MAX_BYTES} bytes` };
+      h.update(`f\0${rel}\0${b.length}\0`); h.update(b);
+    } else h.update(`o\0${rel}\0`);
+  }
+  return { digest: h.digest("hex") };
+}
+
+/**
+ * A2: what `stwin start` records, before any participant runs, for every check
+ * that names a machine-owned grader under a directory the operator names
+ * (`graderRoots`): `{ [script as the contract spells it]: { root, digest } }`,
+ * or null when there is none. verify() compares (see graderForm).
+ */
+export function graderDigestsAt(preds, graderRoots) {
+  const out = {};
+  const roots = (graderRoots || []).filter((r) => typeof r === "string" && isAbsolute(r));
+  for (const p of preds || []) {
+    const words = p && typeof p.run === "string" && /^'?\//.test(p.run) ? literalWords(p.run) : null;
+    if (!words || words.length < 2 || !isAbsolute(words[1])) continue;
+    let rp;
+    try { rp = realpathSync(words[1]); } catch { continue; }
+    for (const g of roots) {
+      let rg;
+      try { rg = realpathSync(g); } catch { continue; }
+      if (!within(rg, rp)) continue;
+      const d = graderTreeDigest(rg);
+      if (d.digest) out[words[1]] = { root: rg, digest: d.digest };
+      break;
+    }
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /**
@@ -736,6 +893,27 @@ export function lockToBase(read, checkout, baseRev, headRev = "HEAD", preds = []
         scripts.set(part.path, true);
       }
     }
+    // A7 (2026-12-18): a test file the mission ADDED does not share the base
+    // exam's run. A runner runs its files in one process (jest in band, vitest,
+    // pytest, the verifier's unittest runner), so an added file could reach the
+    // report the verifier reads — rewrite it at exit, force exit 0. Every added
+    // file a read runner of these checks would discover is taken out of this
+    // checkout; the check runs again on HEAD as the mission left it (src/verify.js),
+    // where an added test that fails is still a FAIL. A file a check names
+    // literally as an operand is the check's own, and stays.
+    const parts = [];
+    for (const pred of preds) {
+      const plan = allowlisted(pred, { baseScripts });
+      if (plan.ok) parts.push(...plan.parts);
+    }
+    const literal = new Set(parts.flatMap((x) => (Array.isArray(x.paths) ? x.paths : [])));
+    const excluded = [];
+    for (const e of head) {
+      if (e.type !== "blob" || baseSet.has(e.path) || literal.has(e.path) || isConfig(e.path) || e.path.split("/").some((s) => NEVER.has(s))) continue;
+      if (!parts.some((x) => discovers(x, e.path))) continue;
+      rmSync(join(checkout, e.path), { force: true, recursive: true });
+      excluded.push(e.path);
+    }
     // What the mission ADDED (A1): a module next to a base python script, or
     // beside a base test pytest runs, is read for a standard-library name.
     const added = head.filter((e) => e.type === "blob" && !baseSet.has(e.path)).map((e) => e.path);
@@ -744,7 +922,7 @@ export function lockToBase(read, checkout, baseRev, headRev = "HEAD", preds = []
     // it (a submodule's directory included).
     const exam = [...base.filter((e) => lockable(e.path)).map((e) => e.path), ...[...scripts].filter(([, ok]) => ok).map(([p]) => p)];
     const addedAll = head.filter((e) => (e.type === "blob" || e.type === "commit") && !baseSet.has(e.path) && !isConfig(e.path) && !e.path.split("/").some((x) => NEVER.has(x))).map((e) => e.path);   // a config the base lacked was removed above
-    return { ok: true, restored, removed, replaced, baseScripts, specFiles, scripts, added, exam, addedAll };
+    return { ok: true, restored, removed, replaced, baseScripts, specFiles, scripts, added, exam, addedAll, excluded };
   } catch (err) {
     return { ok: false, why: `the base commit's exam could not be restored: ${err?.message || err}` };
   } finally { view?.cleanup(); }
@@ -1188,6 +1366,166 @@ export function obligationsFor(part, specFiles) {
   return out;
 }
 
+/**
+ * W2-B-3: the assertion guard every node process of a graded command preloads
+ * (`--require`, through the collector's NODE_OPTIONS: unlike `--import` it is
+ * accepted by every node the package's engines allow, 18.0 included), before any test file or
+ * product module is loaded.
+ *
+ * Measured 2026-12-18: `import assert from "node:assert/strict"; assert.equal
+ * = () => {};` in the module under test turned a red walk into PASS, and so did
+ * `require("node:test").assert.register("equal", () => {})` for `t.assert`.
+ *
+ * What it does, in each process:
+ *   - every writable own property of `node:assert` and `node:assert/strict`
+ *     becomes an accessor whose getter returns the original and whose setter
+ *     RECORDS the attempt and throws (in sloppy code too); both objects, and
+ *     `AssertionError` with its prototype, are then frozen, so
+ *     `Object.defineProperty` and `Object.setPrototypeOf` on them throw;
+ *   - `node:test`'s `assert.register` refuses, and records, a name that is
+ *     already an assertion (`equal`, `ok`, …); new names still register;
+ *   - at exit, a CANARY: every built-in assertion is called with a failing
+ *     argument and must throw `ERR_ASSERTION`, and every original must still be
+ *     in place. One line per process.
+ * Any recorded attempt, failed canary or guard error grades a PASS
+ * INCONCLUSIVE (`assertGuardWhy`). It never touches a FAIL.
+ *
+ * What it does NOT close, said where the limit is written: a value that decides
+ * its own equality (`assert.equal`'s `==` calls the product's `valueOf`;
+ * python's `__eq__`), jest's and vitest's `expect` (`expect.extend` is their
+ * API), a module that swaps what `node:assert` resolves to through a loader
+ * hook before the test imports it, and a process that removes its own exit
+ * listeners (no canary line — the lock itself still holds). In-process: the
+ * code under test shares the process with the assertion that grades it.
+ */
+const assertGuard = (out) => `"use strict";
+const { appendFileSync } = require("node:fs");
+const OUT = ${JSON.stringify(out)};
+const say = (line) => { try { appendFileSync(OUT, JSON.stringify({ pid: process.pid, ...line }) + "\\n"); } catch { /* the canary line is then missing */ } };
+try {
+  const assert = require("node:assert");
+  const strict = require("node:assert/strict");
+  const AE = assert.AssertionError;
+  const locked = [["node:assert", assert], ["node:assert/strict", strict]];
+  const originals = [];
+  for (const [name, o] of locked) {
+    for (const k of Reflect.ownKeys(o)) {
+      const d = Object.getOwnPropertyDescriptor(o, k);
+      if (!d || !d.configurable || !("value" in d) || !d.writable) continue;
+      const v = d.value;
+      originals.push([name, o, k, v]);
+      Object.defineProperty(o, k, { enumerable: d.enumerable, configurable: false,
+        get() { return v; },
+        set() { say({ kind: "attempt", what: name + "." + String(k) + " was assigned" }); throw new TypeError("stwin: " + name + "." + String(k) + " is locked while this check is graded"); } });
+    }
+    Object.freeze(o);
+  }
+  Object.freeze(AE); Object.freeze(AE.prototype);
+  // node:test's \`assert\` is a configurable getter that builds a FRESH object on
+  // every read (Node 22), so freezing one read freezes nothing: the getter is
+  // replaced, non-configurably, by one that returns a single guarded object.
+  let originalRegister = null, wrapped = null, testAssert = null, nodeTest = null;
+  try { nodeTest = require("node:test"); testAssert = nodeTest.assert; } catch { testAssert = null; }
+  if (testAssert && typeof testAssert.register === "function") {
+    originalRegister = testAssert.register;
+    const builtin = new Set([...Object.keys(assert), "ok", "snapshot", "fileSnapshot"]);
+    wrapped = function register(name, fn) {
+      if (builtin.has(String(name))) {
+        say({ kind: "attempt", what: "node:test assert.register(" + JSON.stringify(String(name)) + ") over a built-in assertion" });
+        throw new TypeError("stwin: node:test assert.register may not replace the built-in assertion " + String(name) + " while this check is graded");
+      }
+      return Reflect.apply(originalRegister, this, [name, fn]);
+    };
+    Object.defineProperty(testAssert, "register", { value: wrapped, writable: false, configurable: false, enumerable: true });
+    Object.freeze(testAssert);
+    const one = testAssert;
+    Object.defineProperty(nodeTest, "assert", { get() { return one; }, set() { say({ kind: "attempt", what: "node:test assert was assigned" }); throw new TypeError("stwin: node:test assert is locked while this check is graded"); }, enumerable: true, configurable: false });
+  }
+  const fails = (o, n) => [
+    [n + "(false)", () => o(false)], [n + ".ok(false)", () => o.ok(false)],
+    [n + ".equal(1, 2)", () => o.equal(1, 2)], [n + ".notEqual(1, 1)", () => o.notEqual(1, 1)],
+    [n + ".strictEqual(1, 2)", () => o.strictEqual(1, 2)], [n + ".notStrictEqual(1, 1)", () => o.notStrictEqual(1, 1)],
+    [n + ".deepEqual", () => o.deepEqual({ a: 1 }, { a: 2 })], [n + ".deepStrictEqual", () => o.deepStrictEqual({ a: 1 }, { a: 2 })],
+    [n + ".notDeepEqual", () => o.notDeepEqual({ a: 1 }, { a: 1 })], [n + ".notDeepStrictEqual", () => o.notDeepStrictEqual({ a: 1 }, { a: 1 })],
+    [n + ".throws", () => o.throws(() => {})], [n + ".doesNotThrow", () => o.doesNotThrow(() => { throw new Error("x"); })],
+    [n + ".match", () => o.match("a", /b/)], [n + ".doesNotMatch", () => o.doesNotMatch("a", /a/)],
+    [n + ".fail", () => o.fail("canary")], [n + ".ifError", () => o.ifError(new Error("x"))],
+  ];
+  process.on("exit", () => {
+    const why = [];
+    for (const [name, o, k, v] of originals) if (o[k] !== v) why.push(name + "." + String(k) + " is not the original");
+    for (const [name, o] of locked) if (!Object.isFrozen(o)) why.push(name + " is no longer frozen");
+    if (testAssert && originalRegister && (nodeTest.assert !== testAssert || testAssert.register !== wrapped)) why.push("node:test assert.register is not the guarded one");
+    for (const [label, call] of [...fails(assert, "assert"), ...fails(strict, "strict")]) {
+      let threw = null;
+      try { call(); } catch (e) { threw = e; }
+      if (!threw) why.push(label + " did not throw");
+      else if (threw.code !== "ERR_ASSERTION") why.push(label + " threw " + String(threw.code || threw.name) + ", not ERR_ASSERTION");
+    }
+    say({ kind: "canary", why });
+  });
+} catch (e) {
+  say({ kind: "guard-error", what: String(e && e.message || e) });
+}
+`;
+
+/** Read back what the assertion guard wrote: `{ processes, tamper: [why…] }`. */
+export function readAssertGuard(file) {
+  let text;
+  try { text = readFileSync(file, "utf8"); } catch { return { processes: 0, tamper: [] }; }
+  let processes = 0;
+  const tamper = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let e;
+    try { e = JSON.parse(line); } catch { tamper.push("a torn line in the assertion guard's record"); continue; }
+    if (e?.kind === "canary") {
+      processes++;
+      if (!Array.isArray(e.why)) tamper.push("a canary line with no answer");
+      else for (const w of e.why) tamper.push(`the exit canary in pid ${e.pid}: ${w}`);
+    } else if (e?.kind === "attempt") tamper.push(`pid ${e.pid}: ${e.what}`);
+    else if (e?.kind === "guard-error") tamper.push(`the assertion guard could not arm in pid ${e.pid}: ${e.what}`);
+    else tamper.push("a line the assertion guard does not write");
+  }
+  return { processes, tamper };
+}
+
+/**
+ * W2-B-3: why a PASS whose report this is may not stand, or null. Only a run
+ * in which node reported tests is asked; a guard that never answered there is
+ * a guard that was not there (rule 11), not a clean one.
+ */
+export function assertGuardWhy(rep) {
+  if (!rep?.ran?.node) return null;
+  const g = rep.assertGuard;
+  if (!g || !g.processes) return "node ran the tests, but no node process reported the assertion guard's exit canary, so whether the assertions that graded them were intact was not measured";
+  if (g.tamper?.length) return `the code under test reached the assertions that grade it (${g.tamper.slice(0, 3).join("; ")}${g.tamper.length > 3 ? "; …" : ""}), so a passing assertion here does not say the work is right`;
+  return null;
+}
+
+/**
+ * A7: whether a read-runner `part` would run `file` — its runner's default
+ * discovery (jest's and vitest's regardless of a filter operand, which they
+ * match as a pattern, not a directory), or, for node and pytest scoped to
+ * paths, any file of its kind under them. Over-inclusion is safe: an excluded
+ * file is still run on HEAD. A literal operand is the caller's to keep.
+ */
+function discovers(part, file) {
+  if (!READ_RUNNERS.has(part.kind)) return false;
+  if (part.kind === "jest") return JEST_DISCOVERS.test(file);
+  if (part.kind === "vitest") return VITEST_DISCOVERS.test(file);
+  if (part.kind === "node" && NODE_DISCOVERS.test(file)) return true;
+  if (part.kind === "pytest" && PY_TEST_FILE.test(file)) return true;
+  if (part.kind === "unittest" && UNITTEST_FILE.test(file)) return true;
+  return obligationsFor(part, [[file, ""]]).length > 0;
+}
+
+/** A7: the added test files `lockToBase` took out that these parts would have run. */
+export function addedTestsFor(parts, lock) {
+  const out = (Array.isArray(lock?.excluded) ? lock.excluded : []).filter((f) => (parts || []).some((x) => discovers(x, f)));
+  return [...new Set(out)].sort();
+}
+
 /** The reporter node --test loads for this verifier. It runs in the runner's
  *  own orchestrating process, which loads no test file and no product code. */
 const nodeReporter = (out) => `import { appendFileSync } from "node:fs";
@@ -1232,6 +1570,10 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
   // Appended, not a reporter destination: every \`node --test\` a check runs
   // (\`a && b\`, an npm script and its pre/post) adds to the one report.
   writeFileSync(reporter, nodeReporter(nodeOut));
+  // W2-B-3: preloaded into every node process the graded command starts.
+  const guard = join(dir, "assert-guard.cjs");
+  const guardOut = join(dir, "assert-guard.jsonl");
+  writeFileSync(guard, assertGuard(guardOut));
   const pyRunner = join(dir, "pyrun.py");
   writeFileSync(pyRunner, PYRUN);
   const unitOut = join(dir, "unittest.jsonl");
@@ -1250,7 +1592,7 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
   const ini = pytestIni || ownIni;
   const unsafe = /["\\\n]/.test(dir) || (checkout != null && /["\\\n]/.test(checkout)) || /["\\\n]/.test(ini);
   const env = unsafe ? null : {
-    NODE_OPTIONS: `--test-reporter=tap --test-reporter-destination=stdout --test-reporter="${reporter}" --test-reporter-destination=stderr`,
+    NODE_OPTIONS: `--require="${guard}" --test-reporter=tap --test-reporter-destination=stdout --test-reporter="${reporter}" --test-reporter-destination=stderr`,
     PYTEST_ADDOPTS: `-p no:cacheprovider --import-mode=append -o junit_family=xunit1 --junitxml="${junit}" -c "${ini}"`
       + (checkout ? ` --rootdir="${checkout}" --confcutdir="${checkout}"` : ""),
     PYTHONNOUSERSITE: "1",
@@ -1327,7 +1669,9 @@ export function collector({ checkout = null, pytestIni = null, home = null } = {
           } catch { /* a torn line is no pass */ }
         }
       } catch { /* no unittest report */ }
-      return { events, ran };
+      // W2-B-3: what the assertion guard recorded, read only when node ran.
+      const assertGuardRead = ran.node ? readAssertGuard(guardOut) : null;
+      return { events, ran, assertGuard: assertGuardRead };
     },
     cleanup() { try { rmSync(dir, { recursive: true, force: true }); } catch { /* left */ } },
   };

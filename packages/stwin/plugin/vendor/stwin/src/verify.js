@@ -136,7 +136,8 @@ import { join, relative, resolve, isAbsolute, dirname, delimiter } from "node:pa
 // is gone.
 import { runCommand, isRemoteProvenance, DEFAULT_COMMAND_TIMEOUT_MS, scrubVerifierEnv, isExecutableFile, splitConjunction, tokenizeCommand, tokenizeConjunction } from "./command.js";
 import { egressSandbox, writeDenyGaps } from "./egress.js";
-import { allowlisted, lockToBase, collector, obligationsMet, fileHolds, pytestConfig, isolatedRun, pythonPreflight, stdlibNames, importableNames, shadowWhy } from "./exam.js";
+import { graderParticipant } from "./participant-isolate.js";
+import { allowlisted, lockToBase, addedTestsFor, collector, obligationsMet, fileHolds, pytestConfig, isolatedRun, pythonPreflight, stdlibNames, importableNames, shadowWhy, assertGuardWhy } from "./exam.js";
 import { runnerSurfaces, surfaceChanges, WATCH_NOT_COVERED } from "./runner-surfaces.js";
 // A declared constraint with no predicate is named on the verdict rather than
 // counted as met; one that carries a command is graded like any predicate. See
@@ -4829,7 +4830,7 @@ export function verify(contract, repo, { executor, verifier, baseRev, preflight 
     // Both read a second checkout of the same commit with nothing put back.
     // A checkout that cannot be made leaves `headTree` null: H1 falls back to
     // the locked checkout (as before), H2 says the HEAD run was not measured.
-    if (examLock?.ok && (examLock.replaced.length || examLock.removed.length) && checkoutRev) {
+    if (examLock?.ok && (examLock.replaced.length || examLock.removed.length || examLock.excluded?.length) && checkoutRev) {
       try {
         const dir = mkdtempSync(join(tmpdir(), "stwin-verify-head-"));
         try { verifierGit(repo, ["worktree", "add", "--detach", dir, checkoutRev], { stdio: "pipe" }); headTree = dir; }
@@ -5013,7 +5014,15 @@ export function verify(contract, repo, { executor, verifier, baseRev, preflight 
         // now from this process's own environment (the operator's — morning sets
         // it to its own lib directory), never from the mission's tree or env.
         const graders = String(process.env.STWIN_GRADER_ROOTS ?? "").split(delimiter).map((x) => x.trim()).filter((x) => x && isAbsolute(x));
-        return { roots: [...new Set([repo, checkout, common, ...wt].filter(Boolean))], graders };
+        // A2 (2026-12-18): who the participant runs as, so a grader-owned
+        // directory that uid can write is refused (another uid) or said on the
+        // verdict (same uid); and what `stwin start` recorded of the grader, so
+        // a grader changed after the mission began is refused. Read only when
+        // a check names its program by an absolute path.
+        const absolute = preds.some((p) => p && typeof p.run === "string" && /^'?\//.test(p.run));
+        const participant = absolute ? graderParticipant(process.env) : null;
+        const digests = spec && typeof spec === "object" && spec.graders && typeof spec.graders === "object" ? spec.graders : null;
+        return { roots: [...new Set([repo, checkout, common, ...wt].filter(Boolean))], graders, participant, digests };
       } catch { return null; }
     })();
     const examPlans = preds.map((p) => (p && p.run && !preflight
@@ -5095,23 +5104,41 @@ export function verify(contract, repo, { executor, verifier, baseRev, preflight 
       try {
         const expanded = !iso?.run && !(graderOnly && headTree) ? expandedOf[i] : null;
         if (expanded) expandedUsed[i] = true;
-        r = runPredicate(p, graderOnly && headTree ? headTree : checkout, { repo, baseRev, rev: gradedRev, setup, evidence, denyRoots, toolUse, sandbox, executed: executedRuns, cacheLeft: pycacheLeft, beforeSpawn,
+        // A7 (2026-12-18): a `grep_count` reads the deliverable, which is HEAD's
+        // (H1) — the locked checkout no longer holds the test files the mission
+        // added, so a pattern the contract forbids in one would count zero there.
+        const structural = !p.run && p.assert === "grep_count";
+        if (structural && !headTree && examLock?.ok && examLock.excluded?.length) {
+          examReports[i] = null;
+          spawnedBy.push(false);
+          return { id: p.id, status: "INCONCLUSIVE", judged: "deterministic",
+            detail: `cannot count — the base exam's checkout left out ${examLock.excluded.length} test file(s) the mission added, and no checkout of HEAD could be made to count them in, so a match there would count zero` };
+        }
+        r = runPredicate(p, (graderOnly || structural) && headTree ? headTree : checkout, { repo, baseRev, rev: gradedRev, setup, evidence, denyRoots, toolUse, sandbox, executed: executedRuns, cacheLeft: pycacheLeft, beforeSpawn,
                                         extraEnv: col?.env ?? null, spawnRun: iso?.run ?? expanded?.run ?? null, spawnList: Boolean(expanded) });
         // H2: the base's exam passed; the mission's own version of it, at HEAD, must not fail.
-        if (r?.status === "PASS" && headTree && examChangedAtHead.length && !graderOnly && plan?.ok && plan.parts.some((x) => x.kind !== "file")) {
+        // A7 (2026-12-18): the base's run left out the test files the mission
+        // added (src/exam.js `lockToBase`), so they share no process, and no
+        // report, with the base's tests. They are run here, on HEAD, where they
+        // can only turn a PASS into FAIL or INCONCLUSIVE — never repay a base obligation.
+        const addedTests = plan?.ok && examLock?.ok ? addedTestsFor(plan.parts, examLock) : [];
+        const atHead = addedTests.length
+          ? `the files the lock put back, and the ${addedTests.length} test file(s) the mission added that the base's run left out (${addedTests.slice(0, 3).map((f) => `\`${f}\``).join(", ")}${addedTests.length > 3 ? ", …" : ""}), as the mission left them`
+          : "the files the lock put back, as the mission left them";
+        if (r?.status === "PASS" && headTree && (examChangedAtHead.length || addedTests.length) && !graderOnly && plan?.ok && plan.parts.some((x) => x.kind !== "file")) {
           let h = null;
           try { h = runPredicate(p, headTree, { repo, baseRev, rev: gradedRev, setup, evidence: null, denyRoots, toolUse: null, sandbox, executed: null, cacheLeft: pycacheLeft, beforeSpawn: null }); }
           catch { h = null; }
           if (h?.status === "FAIL") {
             r = { ...r, status: "FAIL", judged: "deterministic",
-              detail: `the base commit's exam passed, but \`${p.run}\` fails on the mission's own tree at HEAD (the files the lock put back, as the mission left them): ${String(h.detail || "").slice(0, 600)}`,
+              detail: `the base commit's exam passed, but \`${p.run}\` fails on the mission's own tree at HEAD (${atHead}): ${String(h.detail || "").slice(0, 600)}`,
               output: h.output };
           } else if (h?.status !== "PASS") {
             // MORNING7 F1: a HEAD run that did not end PASS (a signal, a timeout,
             // an unreadable run) measured nothing — the base exam's PASS does not
             // stand over it. Only FAIL is a verdict; everything else INCONCLUSIVE.
             r = { ...r, status: "INCONCLUSIVE", judged: "deterministic",
-              detail: `the base commit's exam passed, but \`${p.run}\` on the mission's own tree at HEAD (the files the lock put back, as the mission left them) did not end PASS (${h ? `${h.status}: ${String(h.detail || "").slice(0, 600)}` : "the run could not be made"}), so the mission's version of the exam was not measured`,
+              detail: `the base commit's exam passed, but \`${p.run}\` on the mission's own tree at HEAD (${atHead}) did not end PASS (${h ? `${h.status}: ${String(h.detail || "").slice(0, 600)}` : "the run could not be made"}), so the mission's version of the exam was not measured`,
               output: h?.output };
           }
         }
@@ -5615,11 +5642,23 @@ export function verify(contract, repo, { executor, verifier, baseRev, preflight 
         if (!plan?.ok && !baseRev && /the base commit/.test(plan?.why || "")) why = "no base revision is recorded for this mission, so the exam could not be locked to the base commit";
         else if (!plan?.ok) why = `\`${p.run}\` is not a check this verifier accepts by construction: ${plan?.why || "it could not be read"}`;
         else if (fileOnly) return;   // answered by this process above; nothing ran
-        else if (graderOnly) return;
+        else if (graderOnly) {
+          // A2: a grader the participant's own uid could write (the same-uid
+          // posture the operator chose) is not an unqualified PASS — it is said.
+          const w = plan.parts.map((x) => x.writableBy).find(Boolean);
+          if (w) {
+            r.graderWritable = w;
+            r.detail = w.measured
+              ? `${r.detail} — NOT machine-owned in fact: the participant runs as this verifier's own uid (${w.uid}), which can write the grader-owned directory (${w.paths.slice(0, 3).map((x) => `\`${x}\``).join(", ")}${w.count > 3 ? `, and ${w.count - 3} more` : ""}), so the employee could have rewritten its grader`
+              : `${r.detail} — whether the employee could have rewritten this grader was not measured: ${w.why}`;
+          }
+          return;
+        }
         else if (!baseRev) why = "no base revision is recorded for this mission, so the exam could not be locked to the base commit";
         else if (!examLock?.ok) why = examLock?.why || "the exam could not be locked to the base commit";
         else if (unlocked) why = `\`${unlocked.path}\` did not exist at the base commit as a plain file, so \`${unlocked.runner} ${unlocked.path}\` would run a check the mission wrote`;
         else if (!rep || rep.why) why = rep?.why || "the runner's machine report was not collected";
+        else if (assertGuardWhy(rep)) why = assertGuardWhy(rep);
         else if (fileNo) why = fileNo.why || `\`${fileNo.part.flag === "grep" ? `grep -q ${fileNo.part.word}` : `test ${fileNo.part.flag}`} ${fileNo.part.path}\` does not hold when this verifier looks itself`;
         else {
           met = obligationsMet(plan.parts, examLock, rep, checkout);
