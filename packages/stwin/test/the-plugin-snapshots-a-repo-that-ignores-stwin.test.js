@@ -7,7 +7,7 @@
 // even a turn that changed nothing, and the message cut git's error off before
 // the path it named.
 //
-// Observable: with each ignore line, a no-change Stop is NO_CHANGE (no block),
+// Observable: with each ignore line, a no-change Stop is PASS and then NO_CHANGE (no block),
 // a broken change is FAIL naming the failing test, and a fixed change is PASS.
 
 import { describe, test } from "node:test";
@@ -58,9 +58,15 @@ describe("an ignored .stwin/ does not make the snapshot fail", () => {
       const data = scratch("stwin-ignores-data-");
       const ss = hook(dir, { hook_event_name: "SessionStart", source: "startup" }, data);
       assert.match(ss.hookSpecificOutput.additionalContext, /`npm test`/, JSON.stringify(ss));
+      // W2-B-2: the first no-change stop runs the bar (never seen green on this
+      // tree), which needs the snapshot; the second is NO_CHANGE on that PASS.
       const same = hook(dir, { hook_event_name: "Stop", stop_hook_active: false }, data);
       assert.notEqual(same?.decision, "block", `a no-change stop was blocked: ${same?.reason}`);
       assert.match(same.systemMessage, /no change since the session started/);
+      assert.match(same.systemMessage, /: PASS/);
+      const again = hook(dir, { hook_event_name: "Stop", stop_hook_active: false }, data);
+      assert.notEqual(again?.decision, "block", `a no-change stop was blocked: ${again?.reason}`);
+      assert.match(again.systemMessage, /^stwin: nothing checked — no change since the session started/);
       writeFileSync(join(dir, "add.js"), "export const add = (a, b) => a - b;\n");
       const bad = hook(dir, { hook_event_name: "Stop", stop_hook_active: false }, data);
       assert.equal(bad.decision, "block");
