@@ -26,7 +26,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, chownSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,16 +101,25 @@ export function takeBack(path) { chownTree(path, process.getuid(), process.getgi
  */
 export function runArmsAs(who, fileUrl, arms, { extraArgs = [], env: extraEnv = {}, timeout = 300_000 } = {}) {
   if (who.refused) throw new assert.AssertionError({ message: `HARNESS: running as root, and no uid for which permissions hold could be had, so these arms measure nothing here: ${who.refused}` });
-  const home = mkdtempSync(join(tmpdir(), "stwin-unprivileged-run-"));
+  const base = mkdtempSync(join(tmpdir(), "stwin-unprivileged-run-"));
   try {
-    chmodSync(home, 0o700);
+    // HOME and TMPDIR are SIBLINGS, never one inside the other: the linux
+    // sandbox lays a discard-on-exit overlay over HOME, so a TMPDIR under HOME
+    // silently drops every graded command's writes to $TMPDIR — and a test of
+    // what a graded command leaves behind there would measure nothing.
+    chmodSync(base, 0o711);
+    const home = join(base, "home");
+    const tmp = join(base, "tmp");
+    mkdirSync(home, { mode: 0o700 });
+    mkdirSync(tmp, { mode: 0o700 });
     handTo(home, who);
-    const env = { ...process.env, ...extraEnv, STWIN_TEST_UNPRIVILEGED_CHILD: "1", HOME: home, TMPDIR: home, XDG_CONFIG_HOME: join(home, ".config") };
+    handTo(tmp, who);
+    const env = { ...process.env, ...extraEnv, STWIN_TEST_UNPRIVILEGED_CHILD: "1", HOME: home, TMPDIR: tmp, XDG_CONFIG_HOME: join(home, ".config") };
     // NODE_TEST_CONTEXT is how node:test recognises its own child; without
     // dropping it the nested run refuses to run the file at all.
     delete env.NODE_TEST_CONTEXT;
     const out = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...extraArgs, fileURLToPath(fileUrl)], {
-      uid: who.uid, gid: who.gid, cwd: home, encoding: "utf8", env, timeout,
+      uid: who.uid, gid: who.gid, cwd: tmp, encoding: "utf8", env, timeout,
     });
     const tail = `${out.stdout}\n${out.stderr}`.slice(-3000);
     assert.equal(out.error, undefined, `HARNESS: the nested node --test did not start as ${who.name}: ${out.error?.message}`);
@@ -125,7 +134,7 @@ export function runArmsAs(who, fileUrl, arms, { extraArgs = [], env: extraEnv = 
     assert.match(out.stdout, /^# fail 0$/m, tail);
     return out.stdout;
   } finally {
-    rmSync(home, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
   }
 }
 
