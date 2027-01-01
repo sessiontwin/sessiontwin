@@ -28,7 +28,9 @@
  *          so the distinguishing observable is the companion's own log line
  *   CLI    `morning connect --api <linked plane>` is refused with "is not a
  *          SessionTwin plane this worker will pair with" before the fix, and
- *          reaches the terminal check after it (no network: it stops there)
+ *          gets past that gate into the pairing attempt after it (since #32
+ *          there is no terminal gate after it: a non-terminal run prints the
+ *          code to redirected output instead of stopping)
  *
  * Temp HOME and MORNING_HOME, MORNING_CREDENTIAL_STORE=file, `fetch` stubbed
  * for the linked plane, `spawnFn` stubbed: no real plane, keychain or launchd.
@@ -38,7 +40,7 @@ import { after, before, beforeEach, it } from "node:test";
 import { describe } from "./loud-describe.js";
 import net from "node:net";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -214,6 +216,10 @@ describe("a Mac pairs with the plane it is linked to", () => {
     const cliHome = mkdtempSync(join(tmpdir(), "morning-linked-plane-cli-"));
     try {
       mkdirSync(join(cliHome, ".morning"), { recursive: true });
+      // The credential store refuses a .morning other accounts can write, and
+      // a group-writable umask makes mkdir's default exactly that — the dir
+      // gets the mode `morning` itself would have given it.
+      chmodSync(join(cliHome, ".morning"), 0o700);
       writeFileSync(join(cliHome, ".morning", "cloud.json"), JSON.stringify({ workspace_id: "ws_linked", api_base: LINKED }));
       const r = spawnSync(process.execPath, [MORNING_BIN, "connect", "--api", LINKED, "--no-browser"], {
         cwd: cliHome,
@@ -236,8 +242,10 @@ describe("a Mac pairs with the plane it is linked to", () => {
       assert.equal(typeof r.status, "number", `harness failure — morning did not exit normally (signal ${r.signal}):\n${out}`);
       assert.doesNotMatch(out, /is not a SessionTwin plane this worker will pair with/,
         `the CLI refused the plane this Mac is linked to:\n${out}`);
-      // Past the plane gate, the next gate is the terminal one — no network is reached.
-      assert.match(out, /needs a terminal/, `harness failure — connect did not reach the terminal check:\n${out}`);
+      // Past the plane gate there is no terminal gate any more (#32): the run
+      // goes on to the pairing attempt itself, and its outcome — linked, or a
+      // named failure to reach/answer at that plane — is what it reports.
+      assert.match(out, /Linked|Not linked/, `harness failure — connect did not get past the plane gate into the pairing attempt:\n${out}`);
       assert.notEqual(r.status, 0);
     } finally {
       rmSync(cliHome, { recursive: true, force: true });

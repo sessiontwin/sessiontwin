@@ -118,10 +118,12 @@ When it finishes it prints what to do next. In short:
    morning connect --api http://127.0.0.1:54321/functions/v1
    ```
 
-   `morning connect` needs a terminal. Run outside one (a script, CI, or
-   output redirected to a file), it stops with "morning connect shows a code
-   for you to approve, so it needs a terminal" — add `--no-tty` to print the
-   code anyway.
+   `morning connect` does not need a terminal. Run outside one (a script, CI,
+   or output redirected to a file), it prints the code and the link to that
+   redirected output anyway, and warns that they are written there — so treat
+   that output as you would the terminal: anyone who can read it can see the
+   code. (`--no-tty` is still accepted, and no longer needed.) The credential
+   itself is never printed; it arrives only after you approve the code.
 
    It prints a code and a link to the office. Open the link, type the code it
    printed into the page (the link does not fill it in), press **Check code**,

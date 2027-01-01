@@ -458,14 +458,65 @@ syncBuiltinESMExports();
     }
   });
 
-  it("without a terminal it refuses before it asks the plane for anything", async () => {
+  it("without a terminal and without --no-tty it prints the code to the redirected output, warns that it is there, and links (#32)", async () => {
     const homeDir = home();
+    const plane = await fakePlane([PENDING, APPROVED], { interval: 1 });
+    try {
+      // The child's stdout is a pipe, so there is no terminal — and no
+      // --no-tty is passed. Before #32 this refused before asking the plane
+      // for anything; now the pairing runs, because scripts, CI and
+      // redirected output are real ways to connect a worker.
+      const r = await morning(["connect", "--no-browser", "--api", plane.api], { homeDir });
+      assert.equal(r.code, 0, r.out);
+      assert.ok(plane.requests.length > 0, "no pairing was opened");
+      assert.match(r.out, /BCDF-GHJK/, "the code was not printed to the redirected output");
+      assert.match(r.out, /https:\/\/sessiontwin\.example\/settings\?pair=BCDF-GHJK/, "the approval link was not printed");
+      assert.match(r.out, /No terminal: the code and the link above are written to redirected output/,
+        "no warning that the code now sits in redirected output");
+      assert.match(r.out, /No credential is printed/, "the warning did not say the credential itself is never printed");
+      assert.match(r.out, new RegExp(`Linked to workspace ${WS}`));
+      assert.equal(r.out.includes(TOKEN), false, "the CLI printed the credential");
+      assert.equal(r.out.includes(DEVICE_CODE), false, "the CLI printed the device code");
+    } finally {
+      await plane.close();
+    }
+  });
+
+  it("the redirected-output warning is the loop's, only when it is told the output is redirected", async () => {
+    process.env.HOME = home();
     const plane = await fakePlane([APPROVED]);
     try {
-      const r = await morning(["connect", "--no-browser", "--api", plane.api], { homeDir });
-      assert.notEqual(r.code, 0);
-      assert.match(r.out, /needs a terminal/);
-      assert.equal(plane.requests.length, 0, "a pairing was opened with nobody there to read the code");
+      let t = 1_000_000;
+      const lines = [];
+      const r = await connectWithDeviceCode({
+        apiBase: plane.api,
+        machineLabel: "Maya's MacBook",
+        now: () => t,
+        sleep: async (ms) => { t += ms; },
+        log: (l) => lines.push(l),
+        openBrowser: () => false,
+        redirectedOutput: true,
+      });
+      assert.equal(r.ok, true, JSON.stringify(r));
+      assert.match(lines.join("\n"), /No terminal: the code and the link above are written to redirected output/);
+
+      const plane2 = await fakePlane([APPROVED]);
+      try {
+        const lines2 = [];
+        const r2 = await connectWithDeviceCode({
+          apiBase: plane2.api,
+          machineLabel: "Maya's MacBook",
+          now: () => t,
+          sleep: async (ms) => { t += ms; },
+          log: (l) => lines2.push(l),
+          openBrowser: () => false,
+        });
+        assert.equal(r2.ok, true, JSON.stringify(r2));
+        assert.doesNotMatch(lines2.join("\n"), /redirected output/,
+          "an interactive run was warned about redirected output it does not have");
+      } finally {
+        await plane2.close();
+      }
     } finally {
       await plane.close();
     }

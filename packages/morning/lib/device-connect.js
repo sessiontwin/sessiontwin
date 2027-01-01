@@ -5,7 +5,11 @@
  *   1. POST {api}/workspace {action:"device_code_start", machine_label}
  *      ← device_code (a secret that never leaves this process), user_code,
  *        verification_uri(_complete), expires_in, interval
- *   2. print the address and the code; open the browser when there is one
+ *   2. print the address and the code; open the browser when there is one.
+ *      With no terminal (a script, CI, redirected output) the code and link
+ *      are printed anyway and `redirectedOutput` adds a warning that they now
+ *      sit in that redirected output — the credential still is not printed,
+ *      and still arrives only after the approval below.
  *   3. POST {api}/workspace {action:"device_code_poll", device_code} every
  *      `interval` seconds until the plane answers one of:
  *        authorization_pending → keep waiting
@@ -197,6 +201,7 @@ export async function connectWithDeviceCode({
   openBrowser = openInBrowser,
   save = saveCloudConfig,
   log = (line) => console.log(line),
+  redirectedOutput = false,
   requestTimeoutMs = 30_000,
   maxConsecutiveNetworkErrors = 5,
 } = {}) {
@@ -232,6 +237,11 @@ export async function connectWithDeviceCode({
   log("  3. Approve it, signed in as your company's owner.");
   log("");
   log(`  This ${noun} is asking as "${s.machine_label || machineLabel}". The code expires in ${Math.round(expiresInS / 60)} minutes.`);
+  if (redirectedOutput) {
+    log("  ⚠ No terminal: the code and the link above are written to redirected output");
+    log("    (a pipe, a file or a log), so anyone who can read that output can see the code.");
+    log("    No credential is printed: it arrives here only after you approve, and is stored, never shown.");
+  }
   if (url && openBrowser(url)) log("  (Opened your browser. If it did not open, copy the address above.)");
   log("  Waiting for your approval — Ctrl-C to stop.");
 

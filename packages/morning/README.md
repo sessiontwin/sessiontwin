@@ -184,8 +184,10 @@ morning connect
    credential arrives on this Mac only then, and the next line names the
    credential store it went to. Nothing is handed over before that line.
 
-`morning connect` needs a terminal; in a pipe or a script it stops and says so
-(`--no-tty` prints the code anyway).
+`morning connect` does not need a terminal: in a pipe, a script or CI it
+prints the code and the link to the redirected output anyway, with a warning
+that they are written there. `--no-tty` is still accepted and no longer
+needed. The credential itself is never printed, terminal or not.
 
 **Which plane.** morning has no default plane. It talks to the plane this
 machine is linked to (`~/.morning/cloud.json`, written by `connect` and

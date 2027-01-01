@@ -393,7 +393,9 @@ function help() {
                               prints a code, you approve it in the product
                               (signed in as the owner), the credential arrives here
       --no-browser            print the address, do not open a browser
-      --no-tty                run without a terminal (you still have to read the code)
+      --no-tty                accepted, no longer needed: with no terminal the
+                              code and link are printed to the redirected
+                              output anyway, with a warning that they are in it
       --label <name>          the name the approval page shows (default: Mac-XXXX
                               on macOS, Linux-XXXX on Linux, random — never the
                               hostname)
@@ -649,10 +651,13 @@ async function main() {
      * and goes where `morning link` puts it (Keychain on macOS, else
      * ~/.morning/cli.token.<workspace> 0600). lib/device-connect.js has the loop.
      *
-     * A terminal is required unless the user says otherwise: the whole flow is a
-     * code a person has to read, and a run with nobody watching (a pipe, a
-     * test harness, launchd) would sit polling a plane for ten minutes for an
-     * approval nobody can give — and open a pairing on the live plane doing it. */
+     * A terminal is NOT required: scripts, CI and redirected output are real
+     * ways to run this (issue #32). Without a terminal the code and the link
+     * are printed to that redirected output anyway, with a warning that they
+     * now sit in a pipe/file/log for whoever can read it. The credential is
+     * still never printed, and still arrives only after the owner approves
+     * the code in the office. `--no-tty` is still accepted — it is no longer
+     * needed, and no longer changes anything. */
     const requested = flag("api", "");
     let api;
     if (requested) {
@@ -666,10 +671,6 @@ async function main() {
       api = pinnedApiBase();
       if (!api) die(`✗ ${planeProblem(process.env, undefined, "morning connect")}`);
     }
-    if (!process.stdout.isTTY && !argv.includes("--no-tty")) {
-      die("morning connect shows a code for you to approve, so it needs a terminal.\n"
-        + "  Run it in Terminal, or pass --no-tty to print the code anyway.");
-    }
     const existing = loadCloudConfig();
     if (existing?.token && existing?.workspace_id) {
       console.log(`This ${machineNoun()} is linked to workspace ${existing.workspace_id} now — approving a new code replaces that link.`);
@@ -679,6 +680,7 @@ async function main() {
       apiBase: api,
       ...(label !== null ? { machineLabel: explicitMachineLabel(label) } : {}),
       openBrowser: argv.includes("--no-browser") ? () => false : openInBrowser,
+      redirectedOutput: !process.stdout.isTTY,
     });
     if (!r.ok) {
       if (r.reason === "network") {
